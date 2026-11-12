@@ -29,6 +29,19 @@ test('a damaged main file falls back to the last good copy', async () => {
   assert.deepEqual(back.password, { salt: 'aa', hash: 'bb' });
 });
 
+test('damage is reported, a missing file is not', async () => {
+  const fresh = createStore(dir());
+  await fresh.read();
+  assert.equal(fresh.damaged, false);
+  const d = dir();
+  const s = createStore(d);
+  await s.write({ a: 1 });
+  writeFileSync(s.path, 'garbage');
+  const again = createStore(d);
+  await again.read();
+  assert.equal(again.damaged, true);
+});
+
 test('both copies damaged reads as empty, never as unlocked', async () => {
   const d = dir();
   const s = createStore(d);

@@ -7,13 +7,13 @@ let officialMax = 60;
 
 function describe({ status, parent }) {
   const open = parent.until ? `مفتوح للكبار لحد ${clock(parent.until)}` : 'مفتوح للكبار لحد ما المشغّل يتقفل';
-  if (status.state === 'session') return `${open}. جلسة الطفل شغالة لحد ${clock(status.sessionEnd)}.`;
-  if (status.state === 'none') return `${open}. مفيش جلسات.`;
-  return `${open}. الجلسة الجاية ${clock(status.nextStart)}.`;
+  if (status.state === 'session') return `${open}. الطفل فاضل له ${Math.ceil(status.minutesLeft)} دقيقة النهارده.`;
+  if (status.state === 'night') return `${open}. دلوقتي وقت النوم، والفيديوهات ترجع ${clock(status.nextStart)}.`;
+  return `${open}. وقت الطفل خلص النهارده، ويرجع ${clock(status.nextStart)}.`;
 }
 
 function showTotal() {
-  const total = Number($('s1-minutes').value) + Number($('s2-minutes').value);
+  const total = Number($('minutes').value);
   const over = total > officialMax;
   $('total').textContent = over
     ? `المجموع ${total} دقيقة، أكتر من الحد الرسمي (${officialMax} دقيقة في اليوم).`
@@ -26,7 +26,7 @@ async function refresh() {
   if (!data.parent) return data;
   officialMax = data.officialMax;
   $('state').textContent = describe(data);
-  $('watched').textContent = `الطفل اتفرج النهارده: ${data.watchedToday} دقيقة`;
+  $('watched').textContent = `الطفل اتفرج النهارده: ${data.watchedToday} من ${data.plannedMinutes} دقيقة`;
   return data;
 }
 
@@ -81,11 +81,8 @@ async function refreshLibrary() {
   $('old').replaceChildren(...info.old.map(path => item(path)));
 }
 
-function fill({ sessions, lunch, nap, bedtime, wake }) {
-  $('s1-start').value = sessions[0]?.start ?? '10:00';
-  $('s1-minutes').value = sessions[0]?.minutes ?? 0;
-  $('s2-start').value = sessions[1]?.start ?? '17:00';
-  $('s2-minutes').value = sessions[1]?.minutes ?? 0;
+function fill({ minutes, lunch, nap, bedtime, wake }) {
+  $('minutes').value = minutes;
   Object.entries({ lunch, nap, bedtime, wake }).forEach(([id, value]) => { $(id).value = value; });
   showTotal();
 }
@@ -102,8 +99,7 @@ function report(el, result, success) {
   el.classList.toggle('error', !result.ok);
 }
 
-$('s1-minutes').addEventListener('input', showTotal);
-$('s2-minutes').addEventListener('input', showTotal);
+$('minutes').addEventListener('input', showTotal);
 $('browse').addEventListener('click', () => send({ type: 'browse' }));
 $('lock-now').addEventListener('click', () => send({ type: 'lockNow' }));
 $('quit').addEventListener('click', () => send({ type: 'quit' }));
@@ -123,10 +119,7 @@ $('retry').addEventListener('click', async () => {
 $('schedule-form').addEventListener('submit', async event => {
   event.preventDefault();
   const settings = {
-    sessions: [
-      { start: $('s1-start').value, minutes: Number($('s1-minutes').value) },
-      { start: $('s2-start').value, minutes: Number($('s2-minutes').value) },
-    ],
+    minutes: Number($('minutes').value),
     lunch: $('lunch').value, nap: $('nap').value, bedtime: $('bedtime').value, wake: $('wake').value,
   };
   const result = await send({ type: 'saveSettings', password: $('schedule-password').value, settings });

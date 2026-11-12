@@ -1,27 +1,35 @@
 # Kids Video Lock
 
-A Windows video player for young children that plays only during two short sessions a day. The rest of the time it
-shows a cheerful waiting page: a big blue truck carries an hourglass, and its sand and a road with the day's stops
-(lunch, nap, sleep) show a child who cannot read or tell time how long is left. Parents keep a password that opens
-the player at any time.
+A Windows video player for young children with a daily allowance: videos play whenever the child opens the player,
+up to 30 minutes of watching a day, and never between bedtime and wake time. When the minutes are used up it shows a
+cheerful waiting page: a big blue truck carries an hourglass, and its sand and a road with the day's stops (lunch,
+nap, sleep) show a child who cannot read or tell time that the videos come back after sleeping. Parents keep a
+password that opens the player at any time.
 
 It is the desktop companion of [YouTube Lock for Little Kids](https://github.com/mohamedeltwony/youtube-lock-for-kids)
-and shares its schedule, drawings and rules. The interface is in Egyptian Arabic and runs right to left.
+and shares its drawings and rules. The extension keeps fixed session times; this player uses a daily allowance, and
+the two count separately. The interface is in Egyptian Arabic and runs right to left.
 
-| Waiting | Time to watch | At night |
+| Used up for today | Time to watch | At night |
 |---|---|---|
 | ![The truck carries the hourglass](docs/waiting.png) | ![A big play button](docs/session.png) | ![The truck sleeps under the moon](docs/night.png) |
 
 ## What it does
 
-- **Locked by default.** Opening the player, or double-clicking a video once it is the default player, shows the
-  waiting page outside session times. If the player crashes or the computer restarts, it comes back locked.
-- **Two 20-minute sessions a day**, at 10:00 and 17:00 unless you change them. At the set time a big button opens
-  the child's videos as big pictures on signboards along a road. No reading is needed.
+- **A daily allowance, any time of day.** 30 minutes by default (the parent can change it; a note appears above the
+  60-minute guideline). Opening the player, or double-clicking a video once it is the default player, goes straight
+  to the videos while minutes are left: big pictures on signboards along a road, so no reading is needed.
+- **Only watching counts.** Time is counted while a video actually plays, not while it is paused or while the child
+  looks at the pictures. The count starts again each calendar day.
+- **Locked at night.** From bedtime to wake time (20:00 to 07:00 by default) the player shows the sleeping truck, even
+  with minutes left.
+- **Fail-locked.** Usage is saved every 15 seconds and survives a restart. If the usage record cannot be read, today's
+  allowance counts as used up, not as fresh. A crash or restart never leaves parent access open.
 - **Parents choose the videos.** Every video in the chosen folders shows until a parent hides one; from then on only
   the picked videos show, and new ones wait until a parent picks them.
-- **A gentle end.** A small hourglass sits in the corner of the video and grows 5 minutes and 1 minute before the end.
-  When the session ends the video stops and the waiting page returns.
+- **A gentle end.** A small hourglass in the corner of the video shows the minutes left today, and grows when 5 minutes
+  and then 1 minute are left. When the allowance runs out the video stops, the "finished" scene shows, and the player
+  stays locked until tomorrow's wake time.
 - **A password for parents** (PBKDF2, with a growing wait after five wrong tries) opens the player for 15, 30 or 60
   minutes, or until it is closed. Only a parent can close the full-screen window.
 - **MP4 and MKV** play directly (H.264, VP9 or AV1 video). Files that cannot play, such as old AVI or WMV, never reach
@@ -31,7 +39,7 @@ and shares its schedule, drawings and rules. The interface is in Egyptian Arabic
 
 ## Why these limits
 
-The default of 40 minutes a day sits under the
+The default of 30 minutes a day sits under the
 [World Health Organization](https://www.who.int/news/item/24-04-2019-to-grow-up-healthy-children-need-to-sit-less-and-play-more)
 guidance for children under five: no more than 1 hour of screen time, and less is better. These are general
 guidelines, not medical advice. Motion is slow on purpose: nothing flashes, the waiting page makes no sound, motion
@@ -44,7 +52,8 @@ file. On a Windows account shared with adults it cannot stop someone from delibe
 
 - opening another player that is already installed (Media Player, Films & TV, VLC);
 - dragging a video into a web browser, or using Explorer's preview pane;
-- changing the computer's clock, or using Task Manager;
+- changing the computer's clock or date to get more minutes, or using Task Manager;
+- deleting the player's settings file (this also resets the password and today's minutes);
 - copying the videos to another device.
 
 If the child gets a Windows child account of their own, Microsoft Family Safety can block the other players and set
@@ -73,6 +82,7 @@ npm test                               # unit tests + check that shared files ma
 node scripts/make-test-media.mjs       # synthetic MP4/MKV/AVI test videos (needs ffmpeg)
 node tests/e2e.mjs                     # end-to-end run of the real player
 node tests/states.mjs                  # screenshots of every child screen, motion and digit checks
+node tests/realtime.mjs                # about 7 minutes on the real clock with a 3-minute allowance
 npm run dist:win                       # Windows x64 installer in dist/
 ```
 
@@ -86,7 +96,10 @@ bridge, the play button, and what happens after the password.
 
 - `src/main/main.js`: one full-screen window, the schedule timer, parent access (memory only), the close guard, and
   two private URL schemes: `kids-app://` for the pages and `kids-video://` for videos. Videos are served by an id the
-  main process handed out, never by path, and only while a session or parent access is open.
+  main process handed out, never by path, and only while minutes are left (and it is daytime) or parent access is open.
+- `src/main/allowance.js`: the daily allowance as pure time logic (tested with a fixed clock in
+  `tests/allowance.test.js`). The extension's fixed-session `src/shared/schedule.js` is kept unchanged but no longer
+  drives the player.
 - `src/main/password.js`, `store.js`, `library.js`: password, settings file (atomic writes with a backup), and
   folder scanning and video streaming.
 - `src/renderer/`: the lock page, the picture grid, the player and the parent page.

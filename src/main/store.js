@@ -6,7 +6,9 @@ import { join } from 'node:path';
 
 const FILE = 'kids-lock.json';
 
-class Damaged extends Error {}
+class Damaged extends Error {
+  constructor(reason) { super(reason); this.missing = reason === 'missing'; }
+}
 
 async function parse(path) {
   let text;
@@ -32,16 +34,22 @@ export function createStore(dir) {
   const temp = `${main}.tmp`;
   let cache = null;
   let queue = Promise.resolve();
+  // True when a settings file existed but neither it nor its backup could be read: the caller treats today's
+  // allowance as used up instead of fresh.
+  let damaged = false;
 
   async function load() {
+    let sawDamage = false;
     for (const path of [main, backup]) {
       try {
         return await parse(path);
       } catch (error) {
         if (!(error instanceof Damaged)) throw error;
+        if (!error.missing) sawDamage = true;
         // Missing or damaged: try the next copy.
       }
     }
+    damaged = sawDamage;
     return {};
   }
 
@@ -68,5 +76,5 @@ export function createStore(dir) {
     return queue;
   }
 
-  return { read, write, path: main };
+  return { read, write, path: main, get damaged() { return damaged; } };
 }

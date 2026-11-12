@@ -4,7 +4,7 @@ import { app, BrowserWindow, Menu, dialog, ipcMain, powerMonitor, protocol } fro
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_SETTINGS, OFFICIAL_DAILY_MAX, dailyMinutes, getStatus, validateSettings } from '../shared/schedule.js';
+import { DEFAULT_ALLOWANCE, OFFICIAL_DAILY_MAX, getAllowanceStatus, validateAllowance } from './allowance.js';
 import { createStore } from './store.js';
 import { checkPassword, isAcceptable, storePassword } from './password.js';
 import { Library, isOld, isPlayable, scan, videoResponse } from './library.js';
@@ -28,7 +28,8 @@ const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inl
   + "font-src 'self'; media-src kids-video:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 const LIBRARY_TTL = 30000;
 const SAFETY_TICK = 60000;
-const FLUSH_MS = 60000;
+// Usage is written to disk this often while a video plays, so a crash loses at most this much.
+const FLUSH_MS = 15000;
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'kids-app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
@@ -48,20 +49,44 @@ let hasPassword = false;
 let allowClose = false;
 let timer = null;
 let flushTimer = null;
+let pendingMs = 0; // counted but not yet on disk
+let damageHandled = false;
 
 const now = () => Date.now() + clockOffset;
 const today = () => new Date(now()).toDateString();
 
 // ---- Reading state
 
+function allowanceSettings(data) {
+  const s = data.settings ?? {};
+  const picked = { minutes: s.minutes, lunch: s.lunch, nap: s.nap, bedtime: s.bedtime, wake: s.wake };
+  return validateAllowance(picked).length ? { ...DEFAULT_ALLOWANCE } : picked;
+}
+
+// Today's playing time on disk (older records stored seconds).
+function storedUse(data) {
+  const w = data.watched;
+  if (!w || w.day !== today()) return 0;
+  return Number.isFinite(w.ms) ? w.ms : (w.seconds ?? 0) * 1000;
+}
+
+const liveUse = () => pendingMs + (playing && !parent ? now() - playing.since : 0);
+
 async function getAccess() {
-  const data = await store.read();
+  let data = await store.read();
+  if (store.damaged && !damageHandled) {
+    // Fail locked: when the usage record cannot be read, today's allowance counts as used up, not as fresh.
+    damageHandled = true;
+    await store.write({ watched: { day: today(), ms: Number.MAX_SAFE_INTEGER, doneAt: null } });
+    data = await store.read();
+  }
   hasPassword = Boolean(data.password);
-  const settings = { ...DEFAULT_SETTINGS, ...data.settings };
+  const settings = allowanceSettings(data);
   if (parent && parent.until !== null && parent.until <= now()) parent = null;
-  const status = getStatus(settings, new Date(now()));
+  const usedMs = storedUse(data) + liveUse();
+  const status = getAllowanceStatus(settings, { usedMs, doneAt: data.watched?.doneAt ?? null }, now());
   const session = status.state === 'session';
-  return { data, settings, status, parent, session, open: Boolean(parent) || session };
+  return { data, settings, status, usedMs, parent, session, open: Boolean(parent) || session };
 }
 
 function favourites(data) {
@@ -98,25 +123,38 @@ function show(page, hash = '') {
 
 // ---- Minutes watched (child time only: not while a parent has unlocked)
 
-async function addWatched(ms) {
-  if (ms <= 0) return;
-  const { watched } = await store.read();
-  const seconds = (watched?.day === today() ? watched.seconds : 0) + Math.round(ms / 1000);
-  await store.write({ watched: { day: today(), seconds } });
+let usageQueue = Promise.resolve();
+function addWatched(ms) {
+  pendingMs += ms;
+  usageQueue = usageQueue.catch(() => {}).then(async () => {
+    try {
+      const data = await store.read();
+      const total = storedUse(data) + ms;
+      const allowanceMs = allowanceSettings(data).minutes * 60000;
+      const earlier = data.watched?.day === today() ? data.watched.doneAt ?? null : null;
+      // The moment the allowance ran out starts the "finished" scene and the road to tomorrow.
+      const doneAt = earlier ?? (total >= allowanceMs ? now() : null);
+      await store.write({ watched: { day: today(), ms: total, doneAt } });
+    } finally {
+      pendingMs -= ms;
+    }
+  });
+  return usageQueue;
 }
 
 function flushPlayback() {
-  if (!playing) return;
+  if (!playing) return Promise.resolve();
   const t = now();
-  const ms = parent ? 0 : t - playing.since;
+  const ms = parent ? 0 : Math.max(0, t - playing.since);
   playing.since = t;
-  addWatched(ms).catch(() => {});
+  return ms > 0 ? addWatched(ms).catch(() => {}) : Promise.resolve();
 }
 
 function stopPlayback() {
-  flushPlayback();
+  const done = flushPlayback();
   playing = null;
   clearInterval(flushTimer);
+  return done;
 }
 
 // ---- Applying state
@@ -126,10 +164,17 @@ function sync() {
   queue = queue.catch(() => {}).then(async () => {
     let next = SAFETY_TICK;
     try {
-      const access = await getAccess();
+      let access = await getAccess();
+      if (!access.open && playing) {
+        // The allowance ran out or bedtime came: record the last seconds first, then stop.
+        await stopPlayback();
+        access = await getAccess();
+      }
       if (!access.parent && view === 'adult') show('lock');
       else if (!access.open && (view === 'picker' || view === 'player')) show('lock');
       const times = [access.status.nextChange, access.parent?.until].filter(Number.isFinite);
+      // While a child's video plays, wake exactly when the allowance runs out.
+      if (playing && !access.parent && access.session) times.push(now() + access.status.allowanceMs - access.usedMs);
       if (times.length) next = Math.min(...times) - now();
     } catch {
       // Settings unreadable: fail locked and try again soon.
@@ -171,15 +216,14 @@ const failed = { ok: false };
 
 const handlers = {
   async status() {
-    const { data, settings, status } = await getAccess();
-    const watched = data.watched?.day === today() ? data.watched.seconds : 0;
+    const { data, settings, status, usedMs } = await getAccess();
     return {
       status,
       settings,
       hasPassword: Boolean(data.password),
       parent,
-      watchedToday: Math.floor(watched / 60),
-      plannedMinutes: dailyMinutes(settings),
+      watchedToday: Math.floor(Math.min(usedMs, status.allowanceMs) / 60000),
+      plannedMinutes: settings.minutes,
       officialMax: OFFICIAL_DAILY_MAX,
     };
   },
@@ -230,10 +274,10 @@ const handlers = {
   async saveSettings({ password, settings }) {
     const check = await checkPassword(store, password, now());
     if (!check.ok) return check;
-    const errors = validateSettings(settings);
+    const errors = validateAllowance(settings);
     if (errors.length) return { ok: false, errors };
     const clean = {
-      sessions: settings.sessions.map(s => ({ start: s.start, minutes: s.minutes })),
+      minutes: settings.minutes,
       lunch: settings.lunch, nap: settings.nap, bedtime: settings.bedtime, wake: settings.wake,
     };
     await store.write({ settings: clean });
@@ -290,8 +334,9 @@ const handlers = {
       clearInterval(flushTimer);
       flushTimer = setInterval(flushPlayback, FLUSH_MS);
     } else if (!isPlaying && playing) {
-      stopPlayback();
+      await stopPlayback();
     }
+    await sync();
     return { ok: true };
   },
 
@@ -385,8 +430,15 @@ const testHandlers = {
     await sync();
     return { ok: true };
   },
+  async 'test:shift'({ ms }) {
+    clockOffset += ms;
+    libraryCache.at = 0;
+    await sync();
+    return { ok: true };
+  },
   async 'test:info'() {
-    return { view, parent, pending, playing: Boolean(playing) };
+    const { usedMs } = await getAccess();
+    return { view, parent, pending, playing: Boolean(playing), usedMs };
   },
   async 'test:open'({ path }) {
     await openFile(path);
@@ -400,6 +452,11 @@ const testHandlers = {
   // The same close request Alt+F4 or the taskbar sends.
   async 'test:close'() {
     win.close();
+    return { ok: true };
+  },
+  async 'test:usage'({ ms, doneAt = null }) {
+    await store.write({ watched: { day: today(), ms, doneAt } });
+    await sync();
     return { ok: true };
   },
   async 'test:folders'({ list }) {
@@ -518,8 +575,13 @@ if (!TEST && !app.requestSingleInstanceLock()) {
     protocol.handle('kids-video', serveVideo);
     createWindow();
     const [file] = fileArgs(process.argv.slice(app.isPackaged ? 1 : 2));
-    if (file) await openFile(file);
-    else show('lock');
+    if (file) {
+      await openFile(file);
+    } else {
+      // With minutes left in the day the child goes straight to the videos; first run asks for a password.
+      const access = await getAccess().catch(() => null);
+      show(access?.open && hasPassword ? 'picker' : 'lock');
+    }
     powerMonitor.on('resume', sync);
     powerMonitor.on('unlock-screen', sync);
     await sync();

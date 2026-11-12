@@ -32,3 +32,23 @@ Dated record of choices made while building. Each says what was chosen, what was
   GitHub Actions workflow is ready but has never run.
 - **Windows package: per-user NSIS installer (x64), built on the Mac without Wine**, plus a zip of the same app as a
   fallback. Unsigned, so SmartScreen asks once. It has not been run on real Windows.
+
+### Daily allowance (2026-11-12, later the same day)
+
+- **Fixed sessions replaced by a daily allowance, player only** (Mohamed): videos play whenever the child opens the
+  player, up to 30 minutes a day, still locked from bedtime to wake time (20:00–07:00 by default). The YouTube
+  extension keeps its fixed times; the two count separately.
+- **Only playing time counts**; paused time and time in the picker do not. The count resets each calendar day.
+- **The approved screens are reused with their state names**: "session" = minutes left, "finished" = just ran out
+  (ten minutes), "wait" = used up, waiting through the evening with the "after we sleep and wake up" line, "night" =
+  bedtime to wake. No wording changed, so no new design directions or grading were needed.
+- **With minutes left, the player opens straight on the videos** (the picker), not on the lock page with a play
+  button: the child should be able to just open it. First run still opens the password setup.
+- **Usage is written every 15 seconds** while a video plays; a hard crash can lose at most that much, in the child's
+  favour. Simpler and kinder to the disk than writing every second.
+- **Fail-locked usage**: if the settings file exists but neither it nor its backup can be read, today's allowance is
+  recorded as used up. A busy or locked file is an error and keeps the player locked.
+- **Bedtime must be later than wake time**, so a night never crosses an unknown boundary.
+- **The extension's `schedule.js` stays in `src/shared/` unchanged** (with its tests and the drift check), so switching
+  back to sessions later is a small change; the player's logic is in `src/main/allowance.js`.
+- **Changing the Windows clock or date to get more minutes is out of scope** and listed under the README's limits.

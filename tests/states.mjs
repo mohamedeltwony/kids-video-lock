@@ -15,16 +15,18 @@ const MEDIA = resolve(import.meta.dirname, 'media');
 const SHOTS = resolve(process.argv[2] ?? resolve(import.meta.dirname, 'out/shots'));
 const SIZES = ['1366x768', '1920x1080', '1093x614']; // the last is 1366x768 at Windows 125% scaling
 const DIGITS = /[0-9٠-٩۰-۹]/;
-const at = (h, m = 0) => new Date(2026, 10, 16, h, m).toISOString();
+const at = (h, m = 0, sec = 0) => new Date(2026, 10, 16, h, m, sec).toISOString();
 mkdirSync(SHOTS, { recursive: true });
 
+// Each lock-page state of the daily allowance: [clock, minutes used today, when it ran out].
+const MIN = 60000;
 const LOCK_STATES = {
-  wait: at(12, 0),
-  evening: at(18, 0),
-  morning: at(8, 30),
-  night: at(21, 0),
-  session: at(10, 5),
-  finished: at(10, 25),
+  open: [at(10, 0), 0, null],
+  finished: [at(10, 5), 30, at(10, 0)],
+  wait: [at(12, 0), 30, at(10, 0)],
+  evening: [at(18, 30), 30, at(18, 0)],
+  night: [at(21, 0), 30, at(18, 0)],
+  morning: [at(6, 30), 0, null],
 };
 
 let failures = 0;
@@ -48,8 +50,11 @@ async function checkPage(p, label) {
 for (const size of SIZES) {
   const width = size.split('x')[0];
   const p = await new Player({ data: await seeded(), size }).start();
-  for (const [name, iso] of Object.entries(LOCK_STATES)) {
+  for (const [name, [iso, used, doneAt]] of Object.entries(LOCK_STATES)) {
     await p.call({ type: 'test:setNow', iso });
+    await p.call({ type: 'test:usage', ms: used * MIN, doneAt: doneAt && Date.parse(doneAt) });
+    await p.call({ type: 'lockNow' }); // shows the lock page even when minutes are left (the "open" state)
+    await p.waitPage('lock.html');
     await p.reloaded();
     await p.waitPage('lock.html');
     await sleep(600);
@@ -63,6 +68,7 @@ for (const size of SIZES) {
   await p.shot(join(SHOTS, `lock-adult-box-${width}.png`));
 
   await p.call({ type: 'test:setNow', iso: at(10, 5) });
+  await p.call({ type: 'test:usage', ms: 0 });
   await p.call({ type: 'go' });
   await p.waitPage('picker.html');
   await p.waitFor("[...document.querySelectorAll('.sign video')].every(v => v.readyState >= 2)", 15000);
@@ -96,7 +102,7 @@ for (const size of SIZES) {
   await sleep(500);
   await checkPage(p, `player ${width}`);
   await p.shot(join(SHOTS, `player-calm-${width}.png`));
-  await p.call({ type: 'test:setNow', iso: at(10, 19, 30) });
+  await p.call({ type: 'test:shift', ms: 29.5 * MIN - (await p.call({ type: 'test:info' })).usedMs });
   await p.waitFor("getComputedStyle(document.getElementById('corner')).width === '190px'", 15000);
   await sleep(6500); // let the 6 s growth finish
   await p.shot(join(SHOTS, `player-last-minute-${width}.png`));
@@ -112,9 +118,11 @@ for (const size of SIZES) {
 console.log('checking that motion rests after 60 s');
 {
   const p = await new Player({ data: await seeded() }).start();
+  // The waiting page (allowance used up at 10:00), where the sand and the small truck move.
   await p.call({ type: 'test:setNow', iso: at(12, 0) });
-  await p.reloaded();
+  await p.call({ type: 'test:usage', ms: 30 * MIN, doneAt: Date.parse(at(10, 0)) });
   await p.waitPage('lock.html');
+  await p.reloaded();
   const before = await p.eval("document.body.className");
   await sleep(61000);
   const after = await p.eval("document.body.className");
