@@ -1,0 +1,527 @@
+// The player's main process: one full-screen window, the schedule, the parent password, and the videos.
+// Parent access lives in memory only, so a restart or a page crash always comes back locked.
+import { app, BrowserWindow, Menu, dialog, ipcMain, powerMonitor, protocol } from 'electron';
+import { readFile } from 'node:fs/promises';
+import { dirname, extname, isAbsolute, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DEFAULT_SETTINGS, OFFICIAL_DAILY_MAX, dailyMinutes, getStatus, validateSettings } from '../shared/schedule.js';
+import { createStore } from './store.js';
+import { checkPassword, isAcceptable, storePassword } from './password.js';
+import { Library, isOld, isPlayable, scan, videoResponse } from './library.js';
+
+const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// Test hooks (a movable clock, a fixed window size) exist only in an unpackaged run that asks for them.
+const TEST = !app.isPackaged && process.env.KIDS_LOCK_TEST === '1';
+if (TEST && process.env.KIDS_LOCK_DATA) app.setPath('userData', resolve(process.env.KIDS_LOCK_DATA));
+
+const PAGES = {
+  lock: 'renderer/lock.html',
+  picker: 'renderer/picker.html',
+  player: 'renderer/player.html',
+  adult: 'renderer/adult.html',
+};
+const MIME = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2',
+  '.png': 'image/png', '.svg': 'image/svg+xml',
+};
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+  + "font-src 'self'; media-src kids-video:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+const LIBRARY_TTL = 30000;
+const SAFETY_TICK = 60000;
+const FLUSH_MS = 60000;
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'kids-app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: 'kids-video', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
+]);
+
+let win = null;
+let store = null;
+const library = new Library();
+let libraryCache = { at: 0, videos: [], old: [] };
+let parent = null; // { until: ms | null }, memory only
+let pending = null; // id of a video someone double-clicked outside a session
+let view = null;
+let playing = null; // { since } while a video is actually playing
+let clockOffset = 0;
+let hasPassword = false;
+let allowClose = false;
+let timer = null;
+let flushTimer = null;
+
+const now = () => Date.now() + clockOffset;
+const today = () => new Date(now()).toDateString();
+
+// ---- Reading state
+
+async function getAccess() {
+  const data = await store.read();
+  hasPassword = Boolean(data.password);
+  const settings = { ...DEFAULT_SETTINGS, ...data.settings };
+  if (parent && parent.until !== null && parent.until <= now()) parent = null;
+  const status = getStatus(settings, new Date(now()));
+  const session = status.state === 'session';
+  return { data, settings, status, parent, session, open: Boolean(parent) || session };
+}
+
+function favourites(data) {
+  return Array.isArray(data.favourites) ? new Set(data.favourites) : null;
+}
+
+function folders(data) {
+  return Array.isArray(data.folders) ? data.folders : [app.getPath('videos')];
+}
+
+async function getLibrary(data, fresh = false) {
+  if (!fresh && now() - libraryCache.at < LIBRARY_TTL && libraryCache.at <= now()) return libraryCache;
+  const { videos, old } = await scan(folders(data));
+  const broken = new Set(Array.isArray(data.broken) ? data.broken : []);
+  for (const v of videos) library.add(v.path);
+  libraryCache = {
+    at: now(),
+    videos: videos.filter(v => !broken.has(v.id)),
+    old: [...old, ...videos.filter(v => broken.has(v.id))],
+  };
+  return libraryCache;
+}
+
+// ---- Showing pages
+
+// The video id goes in the query, so every video is a fresh page (a #hash change would keep the old one).
+function show(page, hash = '') {
+  if (!win || win.isDestroyed()) return;
+  if (view === 'player' && page !== 'player') stopPlayback();
+  view = page;
+  const extra = !hash ? '' : page === 'player' ? `?v=${encodeURIComponent(hash)}` : `#${hash}`;
+  win.loadURL(`kids-app://ui/${PAGES[page]}${extra}`);
+}
+
+// ---- Minutes watched (child time only: not while a parent has unlocked)
+
+async function addWatched(ms) {
+  if (ms <= 0) return;
+  const { watched } = await store.read();
+  const seconds = (watched?.day === today() ? watched.seconds : 0) + Math.round(ms / 1000);
+  await store.write({ watched: { day: today(), seconds } });
+}
+
+function flushPlayback() {
+  if (!playing) return;
+  const t = now();
+  const ms = parent ? 0 : t - playing.since;
+  playing.since = t;
+  addWatched(ms).catch(() => {});
+}
+
+function stopPlayback() {
+  flushPlayback();
+  playing = null;
+  clearInterval(flushTimer);
+}
+
+// ---- Applying state
+
+let queue = Promise.resolve();
+function sync() {
+  queue = queue.catch(() => {}).then(async () => {
+    let next = SAFETY_TICK;
+    try {
+      const access = await getAccess();
+      if (!access.parent && view === 'adult') show('lock');
+      else if (!access.open && (view === 'picker' || view === 'player')) show('lock');
+      const times = [access.status.nextChange, access.parent?.until].filter(Number.isFinite);
+      if (times.length) next = Math.min(...times) - now();
+    } catch {
+      // Settings unreadable: fail locked and try again soon.
+      if (view !== 'lock') show('lock');
+      next = 5000;
+    } finally {
+      clearTimeout(timer);
+      timer = setTimeout(sync, Math.min(SAFETY_TICK, Math.max(1000, next + 250)));
+    }
+  });
+  return queue;
+}
+
+// ---- Opening a file from Explorer
+
+function fileArgs(argv) {
+  return argv.filter(arg => !arg.startsWith('-') && isAbsolute(arg) && (isPlayable(arg) || isOld(arg)));
+}
+
+async function openFile(path) {
+  const access = await getAccess();
+  if (!isPlayable(path)) {
+    show(access.open ? 'picker' : 'lock');
+    return;
+  }
+  const id = library.add(path);
+  if (access.open) {
+    pending = null;
+    show('player', id);
+  } else {
+    pending = id;
+    show('lock');
+  }
+}
+
+// ---- Messages from the pages
+
+const failed = { ok: false };
+
+const handlers = {
+  async status() {
+    const { data, settings, status } = await getAccess();
+    const watched = data.watched?.day === today() ? data.watched.seconds : 0;
+    return {
+      status,
+      settings,
+      hasPassword: Boolean(data.password),
+      parent,
+      watchedToday: Math.floor(watched / 60),
+      plannedMinutes: dailyMinutes(settings),
+      officialMax: OFFICIAL_DAILY_MAX,
+    };
+  },
+
+  async setPassword({ password }) {
+    const { data } = await getAccess();
+    if (data.password) return { ok: false, error: 'exists' };
+    if (!isAcceptable(password)) return { ok: false, error: 'short' };
+    await storePassword(store, password);
+    hasPassword = true;
+    return { ok: true };
+  },
+
+  async changePassword({ current, next }) {
+    if (!isAcceptable(next)) return { ok: false, error: 'short' };
+    const check = await checkPassword(store, current, now());
+    if (!check.ok) return check;
+    await storePassword(store, next);
+    return { ok: true };
+  },
+
+  async unlock({ password, minutes }) {
+    const check = await checkPassword(store, password, now());
+    if (!check.ok) return check;
+    // null means "until the player closes"; anything else must be a sensible number of minutes, or 30.
+    const m = minutes === null ? null : Number(minutes);
+    const span = m === null ? null : Number.isFinite(m) && m > 0 ? Math.min(m, 24 * 60) : 30;
+    parent = { until: span === null ? null : now() + span * 60000 };
+    if (playing) flushPlayback();
+    if (pending) {
+      const id = pending;
+      pending = null;
+      show('player', id);
+    } else {
+      show('adult');
+    }
+    await sync();
+    return { ok: true };
+  },
+
+  async lockNow() {
+    parent = null;
+    show('lock');
+    await sync();
+    return { ok: true };
+  },
+
+  async saveSettings({ password, settings }) {
+    const check = await checkPassword(store, password, now());
+    if (!check.ok) return check;
+    const errors = validateSettings(settings);
+    if (errors.length) return { ok: false, errors };
+    const clean = {
+      sessions: settings.sessions.map(s => ({ start: s.start, minutes: s.minutes })),
+      lunch: settings.lunch, nap: settings.nap, bedtime: settings.bedtime, wake: settings.wake,
+    };
+    await store.write({ settings: clean });
+    await sync();
+    return { ok: true };
+  },
+
+  // The child pressed the big play button on the lock page.
+  async go() {
+    const access = await getAccess();
+    if (!access.open) return failed;
+    if (pending) {
+      const id = pending;
+      pending = null;
+      show('player', id);
+    } else {
+      show('picker');
+    }
+    return { ok: true };
+  },
+
+  async library() {
+    const access = await getAccess();
+    if (!access.open) return { ok: false, videos: [] };
+    const { videos } = await getLibrary(access.data);
+    const picked = favourites(access.data);
+    // Before a parent picks favourites every video shows; after, only the picked ones (a parent sees all).
+    const shown = picked && !access.parent ? videos.filter(v => picked.has(v.id)) : videos;
+    return { ok: true, videos: shown.map(({ id, name }) => ({ id, name })) };
+  },
+
+  async play({ id }) {
+    const access = await getAccess();
+    if (!access.open || !library.get(id)) return failed;
+    show('player', id);
+    return { ok: true };
+  },
+
+  async back() {
+    const access = await getAccess();
+    show(access.open ? 'picker' : 'lock');
+    return { ok: true };
+  },
+
+  async adultDoor() {
+    show('lock', 'adult');
+    return { ok: true };
+  },
+
+  async playback({ playing: isPlaying }) {
+    if (view !== 'player') return failed;
+    if (isPlaying && !playing) {
+      playing = { since: now() };
+      clearInterval(flushTimer);
+      flushTimer = setInterval(flushPlayback, FLUSH_MS);
+    } else if (!isPlaying && playing) {
+      stopPlayback();
+    }
+    return { ok: true };
+  },
+
+  // A video the player could not decode moves to the parent's list.
+  async broken({ id }) {
+    if (!library.get(id)) return failed;
+    const { data, open } = await getAccess();
+    // A video cut off by the end of a session is not broken.
+    if (!open) return failed;
+    const list = new Set(Array.isArray(data.broken) ? data.broken : []);
+    list.add(id);
+    await store.write({ broken: [...list] });
+    libraryCache.at = 0;
+    return { ok: true };
+  },
+
+  // ---- Parent-only
+
+  async adultInfo() {
+    const { data } = await getAccess();
+    const { videos, old } = await getLibrary(data, true);
+    const picked = favourites(data);
+    return {
+      ok: true,
+      folders: folders(data),
+      count: videos.length,
+      picking: Boolean(picked),
+      videos: videos.map(({ id, name }) => ({ id, name, shown: !picked || picked.has(id) })),
+      old: old.map(o => o.path),
+    };
+  },
+
+  // Turns one video on or off for the child. The first change turns "every video" into a list.
+  async setFavourite({ id, on }) {
+    const { data } = await getAccess();
+    const { videos } = await getLibrary(data);
+    if (!videos.some(v => v.id === id)) return failed;
+    const picked = favourites(data) ?? new Set(videos.map(v => v.id));
+    if (on) picked.add(id);
+    else picked.delete(id);
+    await store.write({ favourites: [...picked] });
+    return { ok: true };
+  },
+
+  async showAll() {
+    await store.write({ favourites: null });
+    return { ok: true };
+  },
+
+  async addFolder() {
+    const { data } = await getAccess();
+    const result = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'multiSelections'] });
+    if (result.canceled) return { ok: false };
+    const list = [...new Set([...folders(data), ...result.filePaths.map(p => resolve(p))])];
+    await store.write({ folders: list });
+    libraryCache.at = 0;
+    return { ok: true };
+  },
+
+  async removeFolder({ path }) {
+    const { data } = await getAccess();
+    await store.write({ folders: folders(data).filter(f => f !== path) });
+    libraryCache.at = 0;
+    return { ok: true };
+  },
+
+  async retryBroken() {
+    await store.write({ broken: [] });
+    libraryCache.at = 0;
+    return { ok: true };
+  },
+
+  async browse() {
+    show('picker');
+    return { ok: true };
+  },
+
+  async quit() {
+    allowClose = true;
+    app.quit();
+    return { ok: true };
+  },
+};
+
+const PARENT_ONLY = new Set(['adultInfo', 'setFavourite', 'showAll', 'addFolder', 'removeFolder', 'retryBroken', 'browse', 'quit']);
+
+const testHandlers = {
+  async 'test:setNow'({ iso }) {
+    clockOffset = Date.parse(iso) - Date.now();
+    libraryCache.at = 0;
+    await sync();
+    return { ok: true };
+  },
+  async 'test:info'() {
+    return { view, parent, pending, playing: Boolean(playing) };
+  },
+  async 'test:open'({ path }) {
+    await openFile(path);
+    return { ok: true };
+  },
+  // Pages may not navigate themselves (even reload), so tests reload from here.
+  async 'test:reload'() {
+    win.webContents.reload();
+    return { ok: true };
+  },
+  // The same close request Alt+F4 or the taskbar sends.
+  async 'test:close'() {
+    win.close();
+    return { ok: true };
+  },
+  async 'test:folders'({ list }) {
+    await store.write({ folders: list });
+    libraryCache.at = 0;
+    return { ok: true };
+  },
+};
+
+ipcMain.handle('kids', async (event, message) => {
+  if (!event.senderFrame?.url.startsWith('kids-app://ui/') || typeof message?.type !== 'string') return failed;
+  const type = message.type;
+  const handler = TEST && Object.hasOwn(testHandlers, type) ? testHandlers[type]
+    : Object.hasOwn(handlers, type) ? handlers[type] : null;
+  if (!handler) return failed;
+  if (PARENT_ONLY.has(type)) {
+    await getAccess();
+    if (!parent) return failed;
+  }
+  try {
+    return await handler(message);
+  } catch {
+    return failed;
+  }
+});
+
+// ---- Protocols
+
+async function servePage(request) {
+  const url = new URL(request.url);
+  if (url.host !== 'ui') return new Response(null, { status: 404 });
+  const file = resolve(SRC, decodeURIComponent(url.pathname).replace(/^\/+/, ''));
+  if (!file.startsWith(SRC + sep) || !MIME[extname(file)]) return new Response(null, { status: 404 });
+  try {
+    const body = await readFile(file);
+    return new Response(body, {
+      headers: { 'Content-Type': MIME[extname(file)], 'Content-Security-Policy': CSP, 'Cache-Control': 'no-store' },
+    });
+  } catch {
+    return new Response(null, { status: 404 });
+  }
+}
+
+async function serveVideo(request) {
+  const url = new URL(request.url);
+  const path = url.host === 'v' ? library.get(url.pathname.slice(1)) : null;
+  if (!path) return new Response(null, { status: 404 });
+  const access = await getAccess();
+  if (!access.open) return new Response(null, { status: 403 });
+  return videoResponse(path, request.headers.get('range'));
+}
+
+// ---- Window
+
+function createWindow() {
+  const [width, height] = (process.env.KIDS_LOCK_SIZE ?? '1366x768').split('x').map(Number);
+  win = new BrowserWindow({
+    width: TEST ? width : undefined,
+    height: TEST ? height : undefined,
+    useContentSize: TEST,
+    fullscreen: !TEST,
+    frame: TEST,
+    autoHideMenuBar: true,
+    backgroundColor: '#FFC800',
+    title: 'Kids Video Lock',
+    webPreferences: {
+      preload: resolve(SRC, 'main/preload.cjs'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      spellcheck: false,
+      autoplayPolicy: 'no-user-gesture-required',
+      devTools: !app.isPackaged,
+    },
+  });
+
+  // Closing needs the parent: no frame, no menu, and Alt+F4 is refused unless a parent has unlocked.
+  win.on('close', event => {
+    if (allowClose || (TEST && process.env.KIDS_LOCK_GUARD !== '1') || !hasPassword || parent) return;
+    event.preventDefault();
+  });
+  // Never stand in the way of Windows signing out or shutting down.
+  win.on('query-session-end', () => { allowClose = true; });
+  win.on('session-end', () => { allowClose = true; });
+
+  const contents = win.webContents;
+  contents.on('will-navigate', event => event.preventDefault());
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.on('will-attach-webview', event => event.preventDefault());
+  contents.on('render-process-gone', () => {
+    parent = null;
+    setTimeout(() => show('lock'), 500);
+  });
+  contents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+}
+
+if (!TEST && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv) => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+    const [file] = fileArgs(argv.slice(1));
+    if (file) openFile(file);
+  });
+
+  app.on('window-all-closed', () => app.quit());
+
+  app.whenReady().then(async () => {
+    Menu.setApplicationMenu(null);
+    store = createStore(app.getPath('userData'));
+    protocol.handle('kids-app', servePage);
+    protocol.handle('kids-video', serveVideo);
+    createWindow();
+    const [file] = fileArgs(process.argv.slice(app.isPackaged ? 1 : 2));
+    if (file) await openFile(file);
+    else show('lock');
+    powerMonitor.on('resume', sync);
+    powerMonitor.on('unlock-screen', sync);
+    await sync();
+  });
+}

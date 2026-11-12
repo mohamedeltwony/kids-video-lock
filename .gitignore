@@ -1,0 +1,7 @@
+node_modules/
+dist/
+tests/out/
+tests/media/
+.DS_Store
+design/
+design-system/

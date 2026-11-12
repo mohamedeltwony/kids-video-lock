@@ -1,0 +1,3 @@
+/* lock.css (shared, unchanged) starts the truck's bob with a more specific selector than the one that pauses it,
+   so the bob kept going after the 60-second rest. Same specificity, loaded later: the pause wins. */
+:root:not([data-state="night"]) .resting .mini-truck { animation-play-state: paused }

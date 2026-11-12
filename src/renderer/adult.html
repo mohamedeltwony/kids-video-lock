@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>للكبار</title>
+<link rel="stylesheet" href="adult.css">
+</head>
+<body>
+<main>
+<h1>للكبار</h1>
+<p id="state"></p>
+<p id="watched"></p>
+<div class="row">
+  <button id="browse" class="solid" type="button">شوف الفيديوهات</button>
+  <button id="lock-now" class="solid" type="button">اقفل دلوقتي</button>
+  <button id="quit" class="ghost" type="button">اقفل المشغّل</button>
+</div>
+
+<section>
+  <h2>فولدرات الفيديوهات</h2>
+  <ul id="folders"></ul>
+  <button id="add-folder" class="ghost" type="button">ضيف فولدر</button>
+  <p id="count"></p>
+</section>
+
+<section>
+  <h2>الفيديوهات اللي الطفل يشوفها</h2>
+  <p id="picking-note"></p>
+  <div id="videos" class="thumbs"></div>
+  <button id="show-all" class="ghost" type="button" hidden>رجّع كل الفيديوهات</button>
+</section>
+
+<section id="old-section" hidden>
+  <h2>ملفات المشغّل مش بيعرف يشغّلها</h2>
+  <p>دي مش هتظهر للطفل. حوّلها لـ MP4 مرة واحدة (دليل التركيب بيشرح إزاي)، أو جرّبها تاني لو اتحوّلت.</p>
+  <ul id="old" class="paths"></ul>
+  <button id="retry" class="ghost" type="button">جرّبهم تاني</button>
+</section>
+
+<details id="schedule">
+  <summary>المواعيد</summary>
+  <form id="schedule-form">
+    <fieldset>
+      <legend>الجلسة الأولى</legend>
+      <label>تبدأ <input id="s1-start" type="time" required></label>
+      <label>دقايق <input id="s1-minutes" type="number" min="0" max="120" required></label>
+    </fieldset>
+    <fieldset>
+      <legend>الجلسة التانية</legend>
+      <label>تبدأ <input id="s2-start" type="time" required></label>
+      <label>دقايق <input id="s2-minutes" type="number" min="0" max="120" required></label>
+    </fieldset>
+    <fieldset>
+      <legend>محطات الطريق</legend>
+      <label>الغدا <input id="lunch" type="time" required></label>
+      <label>القيلولة <input id="nap" type="time" required></label>
+      <label>النوم <input id="bedtime" type="time" required></label>
+      <label>الصحيان <input id="wake" type="time" required></label>
+    </fieldset>
+    <p id="total"></p>
+    <label class="wide">كلمة السر <input id="schedule-password" type="password" autocomplete="off" required></label>
+    <button class="solid" type="submit">احفظ المواعيد</button>
+    <p class="message" id="schedule-message" role="status"></p>
+  </form>
+</details>
+
+<details id="password">
+  <summary>غيّر كلمة السر</summary>
+  <form id="password-form">
+    <label class="wide">الحالية <input id="current" type="password" autocomplete="off" required></label>
+    <label class="wide">الجديدة <input id="next" type="password" autocomplete="off" minlength="4" required></label>
+    <button class="solid" type="submit">احفظ كلمة السر</button>
+    <p class="message" id="password-message" role="status"></p>
+  </form>
+</details>
+</main>
+<script type="module" src="adult.js"></script>
+</body>
+</html>

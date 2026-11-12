@@ -1,0 +1,48 @@
+/* The parent's page: the extension's popup styles, widened to a page. */
+@font-face {
+  font-family: "Baloo Bhaijaan 2";
+  src: url("../shared/fonts/baloo-arabic.woff2") format("woff2");
+  font-weight: 400 800;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+2010-2011, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: "Baloo Bhaijaan 2";
+  src: url("../shared/fonts/baloo-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  unicode-range: U+0000-00FF, U+2000-206F;
+}
+
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100% }
+body { background: #fff; color: #10214B; font: 500 16px/1.6 "Baloo Bhaijaan 2", "Segoe UI", system-ui, sans-serif; overflow-y: auto }
+main { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px }
+h1 { margin: 0; font-size: 34px; line-height: 1.2; font-weight: 800 }
+h2 { margin: 0; font-size: 20px; font-weight: 800 }
+p { margin: 6px 0 0 }
+p:empty { display: none }
+section, details { margin-block-start: 18px; border-block-start: 2px solid #E8ECF5; padding-block-start: 12px }
+summary { font-weight: 800; font-size: 20px; cursor: pointer }
+ul { margin: 8px 0 0; padding: 0; list-style: none }
+li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 0; border-block-end: 1px solid #E8ECF5 }
+li span, .paths li { direction: ltr; text-align: start; unicode-bidi: plaintext; overflow-wrap: anywhere; font-size: 14px }
+.row { display: flex; flex-wrap: wrap; gap: 10px; margin-block-start: 14px }
+.row .solid { width: auto; flex: 1 1 160px; margin: 0 }
+fieldset { margin: 10px 0 0; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+legend { padding: 0; font-weight: 800 }
+label { display: grid; gap: 2px; font-size: 15px }
+label.wide { margin-block-start: 10px }
+input { width: 100%; min-height: 40px; padding: 4px 8px; border: 2px solid #10214B; border-radius: 10px; font: inherit; color: inherit }
+.solid, .ghost { min-height: 44px; border-radius: 10px; font-family: inherit; font-size: 16px; font-weight: 800; line-height: 1; cursor: pointer; padding: 8px 16px }
+.solid { width: 100%; margin-block-start: 10px; border: 0; background: #1746D1; color: #fff }
+.ghost { border: 2px solid #10214B; background: #fff; color: #10214B; margin-block-start: 10px }
+li .ghost { margin: 0; min-height: 36px; font-size: 14px }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid #1746D1; outline-offset: 2px }
+.message.error, #total.over { color: #B3261E }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-block-start: 10px }
+.thumb { position: relative; display: grid; gap: 4px; padding: 6px; border: 3px solid #E8ECF5; border-radius: 14px; background: #fff; cursor: pointer; text-align: start; font: inherit; color: inherit }
+.thumb video { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 9px; background: #10214B; pointer-events: none }
+.thumb span { font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; direction: ltr; unicode-bidi: plaintext; text-align: start }
+.thumb[aria-pressed="true"] { border-color: #1746D1 }
+.thumb[aria-pressed="false"] video { opacity: .35; filter: grayscale(1) }
+.thumb::after { content: ""; position: absolute; inset-block-start: 12px; inset-inline-start: 12px; width: 26px; height: 26px; border-radius: 50%; border: 3px solid #fff; background: #ffffff66 }
+.thumb[aria-pressed="true"]::after { background: #1746D1 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 80% no-repeat }

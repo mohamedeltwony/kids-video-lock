@@ -1,0 +1,39 @@
+{
+  "name": "kids-video-lock",
+  "productName": "Kids Video Lock",
+  "version": "1.0.0",
+  "description": "A video player for young children that only plays during two short sessions a day, with a picture lock page in between.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node scripts/check-shared.mjs && node --test tests/*.test.js",
+    "e2e": "node tests/e2e.mjs",
+    "states": "node tests/states.mjs",
+    "dist:win": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "44.10.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.kidsvideolock",
+    "productName": "Kids Video Lock",
+    "files": ["src/**/*", "package.json", "LICENSE"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "zip", "arch": ["x64"] }], "icon": "build/icon.png" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Kids Video Lock"
+    },
+    "fileAssociations": [
+      { "ext": ["mp4", "m4v", "mkv", "webm", "mov"], "name": "Kids video", "role": "Viewer" },
+      { "ext": ["avi", "wmv"], "name": "Kids video (old format)", "role": "Viewer" }
+    ]
+  }
+}

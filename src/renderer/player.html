@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>فيديو</title>
+<link rel="stylesheet" href="kid.css">
+</head>
+<body>
+<main class="player">
+  <video id="video" playsinline></video>
+  <div class="controls" id="controls">
+    <span class="sign-button"><button class="round" id="toggle" type="button"></button></span>
+    <span class="sign-button"><button class="round" id="back" type="button" aria-label="ارجع للفيديوهات"></button></span>
+  </div>
+  <div class="corner" id="corner" hidden></div>
+</main>
+<script src="../shared/draw.js"></script>
+<script type="module" src="player.js"></script>
+</body>
+</html>

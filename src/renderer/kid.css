@@ -1,0 +1,67 @@
+/* Picker and player. Direction C colours and the bundled Baloo Bhaijaan 2, as on the lock page. */
+@font-face {
+  font-family: "Baloo Bhaijaan 2";
+  src: url("../shared/fonts/baloo-arabic.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: block;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+2010-2011, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: "Baloo Bhaijaan 2";
+  src: url("../shared/fonts/baloo-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: block;
+  unicode-range: U+0000-00FF, U+2000-206F;
+}
+
+:root { --ground: #FFC800; --ink: #10214B; --cobalt: #1746D1; --sand: #FF8A00 }
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100% }
+body { background: var(--ground); color: var(--ink); font-family: "Baloo Bhaijaan 2", "Segoe UI", system-ui, sans-serif; overflow: hidden }
+button { font: inherit; color: inherit }
+button:focus-visible { outline: 4px solid var(--cobalt); outline-offset: 3px }
+
+.adult { position: absolute; inset-block-start: 12px; inset-inline-end: 16px; z-index: 3; display: inline-flex; gap: 6px; align-items: center; border: 0; background: #ffffffb0; color: var(--ink); font: 500 15px/1 "Baloo Bhaijaan 2", sans-serif; padding: 9px 13px; border-radius: 999px; min-height: 40px; cursor: pointer }
+.adult svg { width: 16px; height: 16px }
+
+/* ---- Picker: direction C, stops on the road */
+.map { position: relative; height: 100vh; overflow-y: auto; overflow-x: hidden; scrollbar-width: none }
+.map::-webkit-scrollbar { display: none }
+.copy { position: absolute; top: clamp(36px, 4.5vh, 52px); right: clamp(28px, 5vw, 88px); z-index: 2 }
+.copy h1 { margin: 0; font-size: clamp(40px, 4.4vw, 72px); line-height: 1.05; font-weight: 800 }
+.copy p { margin: 6px 0 0; font-size: clamp(19px, 1.7vw, 26px); line-height: 1.6; font-weight: 500 }
+.road { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none }
+.stops { position: relative }
+.stop { position: absolute; width: var(--sw); translate: -50% 0; display: grid; justify-items: center }
+.sign { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; padding: 0; overflow: hidden; border: 9px solid var(--ink); border-radius: 26px; background: var(--ink); box-shadow: 0 8px 0 var(--ink); cursor: pointer }
+.sign video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
+.sign:hover { translate: 0 -3px; box-shadow: 0 11px 0 var(--ink) }
+.sign:active { translate: 0 5px; box-shadow: 0 3px 0 var(--ink) }
+.post { width: 22px; height: var(--post); background: var(--ink); border-radius: 0 0 6px 6px }
+.start { position: absolute; width: 150px; translate: -50% 0; pointer-events: none }
+.start svg { display: block; width: 100% }
+.hg { position: fixed; left: 22px; top: 66px; z-index: 3; width: 92px; padding: 10px 6px 8px; border-radius: 22px; background: #fff; box-shadow: 0 6px 0 var(--ink); pointer-events: none }
+.hg svg { display: block; width: 100%; height: auto }
+.empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; height: 100vh; text-align: center }
+.empty svg { width: min(50vw, 380px); height: auto }
+.empty p { margin: 12px 0 0; font-size: 22px; font-weight: 500 }
+
+/* ---- Player */
+.player { position: fixed; inset: 0; background: #000 }
+.player video { width: 100%; height: 100%; object-fit: contain; background: #000 }
+/* Buttons are small road signs on posts, as in the picker. */
+.controls { position: absolute; inset-block-end: 0; inset-inline-start: 30px; display: flex; gap: 22px; align-items: flex-end }
+.controls.hidden { opacity: 0; pointer-events: none }
+.sign-button { display: grid; justify-items: center }
+.sign-button::after { content: ""; width: 16px; height: 34px; background: var(--ink) }
+/* Pause is the bigger sign, so a child pressing at random pauses rather than leaves the video. */
+#toggle { width: 136px; height: 106px }
+.round { display: grid; place-items: center; width: 104px; height: 80px; padding: 0; border: 8px solid var(--ink); border-radius: 22px; background: var(--ground); color: var(--ink); cursor: pointer }
+.round svg { width: 44%; height: auto }
+.round:active { translate: 0 4px }
+.corner { position: absolute; left: 16px; bottom: 16px; width: 92px; padding: 10px 6px 8px; border-radius: 22px; background: #FFC800; box-shadow: 0 6px 0 var(--ink); pointer-events: none }
+.corner .hourglass { display: block; width: 100%; height: auto }
+@media (prefers-reduced-motion: no-preference) {
+  .corner { transition: width 6s ease }
+  .controls { transition: opacity .4s ease }
+}
