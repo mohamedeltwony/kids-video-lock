@@ -69,13 +69,14 @@ dialog input, dialog select { width: 100%; min-height: 46px; padding: 6px 12px; 
 
 .stream { animation: fall 3s linear infinite }
 :root:not([data-state="night"]) .rest-pending .mini-truck { animation: bob 4s ease-in-out infinite }
+:root:not([data-state="night"]) .resting .mini-truck { animation-play-state: paused }
 .rest-pending .go { animation: breathe 3.6s ease-in-out infinite }
 .resting .stream, .resting .mini-truck, .resting .go { animation-play-state: paused }
 @keyframes fall { to { stroke-dashoffset: -46 } }
 @keyframes bob { 50% { translate: 0 -3px } }
 @keyframes breathe { 50% { scale: 1.03 } }
 @media (prefers-reduced-motion: reduce) {
-  .stream, .rest-pending .mini-truck, .rest-pending .go { animation: none }
+  .stream, :root:not([data-state="night"]) .rest-pending .mini-truck, .rest-pending .go { animation: none }
 }
 
 @media (max-width: 760px), (orientation: portrait) {
