@@ -66,10 +66,23 @@ Arabic step-by-step guide: [INSTALL-ar.md](INSTALL-ar.md). In short:
 1. Download `Kids Video Lock Setup x.y.z.exe` from the Releases page and run it. It installs for the current user,
    with no administrator rights. The build is not code-signed, so Windows SmartScreen asks first: **More info** ›
    **Run anyway**.
-2. Choose a password on the page that opens.
-3. **للكبار** › **ضيف فولدر**: add the folders with the child's videos (the Videos folder is included by default).
-4. Make it the default player for `.mp4`, `.mkv`, `.webm`, `.mov` and `.m4v` in **Settings › Apps › Default apps**.
-   Windows does not let an app do this by itself.
+2. Choose a password on the page that opens. The parent page then opens for setup.
+3. **Make it the default video player.** Windows 10 and 11 do not let an app make itself the default, so the parent
+   page asks for it: **افتح إعدادات ويندوز** opens Settings on this app's own Default Apps page
+   (`ms-settings:defaultapps?registeredAppUser=Kids%20Video%20Lock`, Windows 11 with the April 2023 update or later;
+   older versions open the general Default Apps page). Press **Set default** there if it is shown, otherwise choose
+   Kids Video Lock for `.mp4`, `.mkv`, `.webm`, `.mov` and `.m4v`. The parent page shows when that is done, and keeps
+   offering the button while it is not.
+4. **ضيف فولدر**: add the folders with the child's videos (the Videos folder is included by default).
+
+What the installer writes, all for the current user (`HKCU`): the ProgID `KidsVideoLock.Video` with a quoted open
+command, the player under "Open with" for those five types, and `Capabilities` plus a `RegisteredApplications` entry so
+Windows lists it on the Default Apps page. It claims only types the player can play. The uninstaller removes all of
+it, and resets a type's default only if it still points at this player. Defined in `build/installer.nsh`; the parent
+page reads the parent's choice from each type's `UserChoice` key (`src/main/defaults.js`).
+
+**Not yet verified on a Windows PC:** the registry entries, the Settings link, the default-player check and the
+uninstaller cleanup are checked against the build script and with unit tests on macOS only.
 
 ## Development
 
@@ -82,6 +95,7 @@ npm test                               # unit tests + check that shared files ma
 node scripts/make-test-media.mjs       # synthetic MP4/MKV/AVI test videos (needs ffmpeg)
 node tests/e2e.mjs                     # end-to-end run of the real player
 node tests/states.mjs                  # screenshots of every child screen, motion and digit checks
+DEBUG=electron-builder npm run dist:win && npm run check:installer   # the registry entries are in the installer
 node tests/realtime.mjs                # about 7 minutes on the real clock with a 3-minute allowance
 npm run dist:win                       # Windows x64 installer in dist/
 ```

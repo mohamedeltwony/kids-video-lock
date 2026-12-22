@@ -46,11 +46,47 @@ await step('opens on the lock page with the password setup box', async () => {
   assert.equal(await p.page(), 'lock.html');
   await p.waitFor("document.getElementById('adult').open && !document.getElementById('confirm-row').hidden");
 });
-await step('sets the parent password', async () => {
-  assert.deepEqual(await p.call({ type: 'setPassword', password: PASSWORD }), { ok: true });
+await step('sets the parent password, then opens the parent page for setup', async () => {
+  // Typed into the real box, as a parent would.
+  await p.eval(`document.getElementById('password').value = ${JSON.stringify(PASSWORD)}`);
+  await p.eval(`document.getElementById('confirm').value = ${JSON.stringify(PASSWORD)}`);
+  await p.eval("document.getElementById('adult-submit').click()");
+  await p.waitPage('adult.html');
+  assert.equal(await p.eval('location.hash'), '#setup');
+  assert.ok((await p.call({ type: 'test:info' })).parent?.until > 0, 'setup runs with parent access');
   assert.equal((await p.call({ type: 'setPassword', password: 'another-one' })).ok, false);
   assert.equal(stored().password.hash.length, 64);
   assert.equal(JSON.stringify(stored()).includes(PASSWORD), false);
+});
+await step('off Windows the default-player section stays hidden', async () => {
+  assert.equal((await p.call({ type: 'defaultStatus' })).state, 'unsupported');
+  await sleep(300);
+  assert.equal(await p.eval("document.getElementById('default-section').hidden"), true);
+});
+await step('not yet default (pretend Windows): steps and a button that opens this app\'s Settings page', async () => {
+  await p.call({ type: 'test:defaults', result: { state: 'none', missing: ['.mp4', '.mkv', '.webm', '.mov', '.m4v'], main: false, choices: {} } });
+  await p.waitFor("!document.getElementById('default-section').hidden", 8000);
+  assert.equal(await p.eval("document.getElementById('default-steps').hidden"), false);
+  await p.eval("document.getElementById('open-defaults').click()");
+  await sleep(300);
+  const { opened } = await p.call({ type: 'test:defaults', result: { state: 'some', missing: ['.mov'], main: true, choices: {} } });
+  assert.deepEqual(opened, ['ms-settings:defaultapps?registeredAppUser=Kids%20Video%20Lock']);
+});
+await step('coming back from Settings with some types set: the page says which are left', async () => {
+  await p.eval("window.dispatchEvent(new Event('focus'))");
+  await p.waitFor("document.getElementById('default-state').textContent.includes('.mov')", 8000);
+});
+await step('default for everything: the steps go away', async () => {
+  await p.call({ type: 'test:defaults', result: { state: 'all', missing: [], main: true, choices: {} } });
+  await p.eval("window.dispatchEvent(new Event('focus'))");
+  await p.waitFor("document.getElementById('default-steps').hidden", 8000);
+  await p.call({ type: 'test:defaults', result: null });
+});
+await step('the default-player handlers are for parents only', async () => {
+  await p.call({ type: 'lockNow' });
+  await p.waitPage('lock.html');
+  assert.equal((await p.call({ type: 'defaultStatus' })).ok, false);
+  assert.equal((await p.call({ type: 'openDefaultApps' })).ok, false);
 });
 await p.call({ type: 'test:folders', list: [MEDIA] });
 

@@ -1,6 +1,6 @@
 // The player's main process: one full-screen window, the schedule, the parent password, and the videos.
 // Parent access lives in memory only, so a restart or a page crash always comes back locked.
-import { app, BrowserWindow, Menu, dialog, ipcMain, powerMonitor, protocol } from 'electron';
+import { app, BrowserWindow, Menu, dialog, ipcMain, powerMonitor, protocol, shell } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import { DEFAULT_ALLOWANCE, OFFICIAL_DAILY_MAX, getAllowanceStatus, validateAllo
 import { createStore } from './store.js';
 import { checkPassword, isAcceptable, storePassword } from './password.js';
 import { Library, isOld, isPlayable, scan, videoResponse } from './library.js';
+import { checkDefaults, settingsUri } from './defaults.js';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // Test hooks (a movable clock, a fixed window size) exist only in an unpackaged run that asks for them.
@@ -27,6 +28,8 @@ const MIME = {
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
   + "font-src 'self'; media-src kids-video:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 const LIBRARY_TTL = 30000;
+// After the first password, the parent stays in for this long to finish setup (folders, default player).
+const SETUP_MS = 15 * 60000;
 const SAFETY_TICK = 60000;
 // Usage is written to disk this often while a video plays, so a crash loses at most this much.
 const FLUSH_MS = 15000;
@@ -234,7 +237,12 @@ const handlers = {
     if (!isAcceptable(password)) return { ok: false, error: 'short' };
     await storePassword(store, password);
     hasPassword = true;
-    return { ok: true };
+    // First run: the person who just chose the password is the parent. Open the parent page for setup, where it
+    // asks to become the default video player (Windows has to confirm that in Settings).
+    parent = { until: now() + SETUP_MS };
+    show('adult', 'setup');
+    await sync();
+    return { ok: true, setup: true };
   },
 
   async changePassword({ current, next }) {
@@ -414,6 +422,33 @@ const handlers = {
     return { ok: true };
   },
 
+  // Is this the default player for the video types it plays? Windows only; elsewhere 'unsupported'.
+  async defaultStatus() {
+    const result = testDefaults ?? await checkDefaults();
+    return { ok: true, ...result };
+  },
+
+  // Windows does not let an app make itself the default; this opens Settings on this app's page for the parent.
+  async openDefaultApps() {
+    if (TEST) {
+      testOpened.push(settingsUri());
+      return { ok: true };
+    }
+    if (process.platform !== 'win32') return { ok: false, error: 'unsupported' };
+    try {
+      await shell.openExternal(settingsUri());
+      return { ok: true };
+    } catch {
+      // Older Windows that do not know the app-specific link still open the general Default Apps page.
+      try {
+        await shell.openExternal('ms-settings:defaultapps');
+        return { ok: true, general: true };
+      } catch {
+        return failed;
+      }
+    }
+  },
+
   async quit() {
     allowClose = true;
     app.quit();
@@ -421,7 +456,12 @@ const handlers = {
   },
 };
 
-const PARENT_ONLY = new Set(['adultInfo', 'setFavourite', 'showAll', 'addFolder', 'removeFolder', 'retryBroken', 'browse', 'quit']);
+const PARENT_ONLY = new Set(['adultInfo', 'setFavourite', 'showAll', 'addFolder', 'removeFolder', 'retryBroken', 'browse', 'quit',
+  'defaultStatus', 'openDefaultApps']);
+
+// Test mode only: a pretend Windows answer, and the Settings links that would have been opened.
+let testDefaults = null;
+const testOpened = [];
 
 const testHandlers = {
   async 'test:setNow'({ iso }) {
@@ -458,6 +498,10 @@ const testHandlers = {
     await store.write({ watched: { day: today(), ms, doneAt } });
     await sync();
     return { ok: true };
+  },
+  async 'test:defaults'({ result }) {
+    testDefaults = result;
+    return { ok: true, opened: [...testOpened] };
   },
   async 'test:folders'({ list }) {
     await store.write({ folders: list });

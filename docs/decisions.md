@@ -52,3 +52,22 @@ Dated record of choices made while building. Each says what was chosen, what was
 - **The extension's `schedule.js` stays in `src/shared/` unchanged** (with its tests and the drift check), so switching
   back to sessions later is a small change; the player's logic is in `src/main/allowance.js`.
 - **Changing the Windows clock or date to get more minutes is out of scope** and listed under the README's limits.
+
+### Default video player (1.2.0, 2026-12-22)
+
+- **Asked on first run, confirmed by the parent in Settings** (Mohamed, 2026-11-13: ask to become the default player on
+  install). Windows 10 and 11 do not let an app make itself the default; Microsoft's supported route is to register
+  `Capabilities` + `RegisteredApplications` and open `ms-settings:defaultapps?registeredAppUser=<name>`
+  (learn.microsoft.com, "Launch the Default Apps settings page").
+- **The prompt is in the app, not the installer.** The one-click installer has no page to show Arabic steps on, and it
+  starts the player when it finishes; the first thing the parent does is choose the password, and the parent page
+  then opens with the steps and the button. Opening Settings from the installer would also repeat on every update.
+- **After the first password the parent page opens for 15 minutes without asking again** (setup: default player,
+  folders). Only possible when no password exists yet.
+- **Only the five types the player plays are claimed** (`.mp4 .mkv .webm .mov .m4v`). 1.1.0 also registered `.avi` and
+  `.wmv`, which it cannot play; those were dropped.
+- **The open command is written quoted** by our script after electron-builder's own, which leaves the path (with
+  spaces) unquoted.
+- **The uninstaller resets a type's old-style default only if it still points at this player.**
+- **The child's lock page is not touched**: it is being redrawn in the extension, and the default-player prompt lives on
+  the parent page.

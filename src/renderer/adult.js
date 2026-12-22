@@ -136,6 +136,39 @@ $('password-form').addEventListener('submit', async event => {
   report($('password-message'), result, 'اتغيرت كلمة السر.');
 });
 
+// ---- Default video player (Windows asks the parent to confirm it in Settings)
+
+const DEFAULT_TEXT = {
+  all: 'تمام: المشغّل هو اللي بيفتح كل الفيديوهات.',
+  some: 'المشغّل بيفتح بعض أنواع الفيديو بس. كمّل الخطوات للباقي:',
+  none: 'لسه: الفيديوهات بتفتح ببرنامج تاني.',
+};
+
+async function refreshDefault() {
+  const result = await send({ type: 'defaultStatus' });
+  const section = $('default-section');
+  if (!result.ok || result.state === 'unsupported') {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+  const done = result.state === 'all';
+  section.classList.toggle('done', done);
+  $('default-steps').hidden = done;
+  const missing = result.state === 'some' ? ` (${result.missing.join(' ')})` : '';
+  $('default-state').textContent = DEFAULT_TEXT[result.state] + missing;
+}
+
+$('open-defaults').addEventListener('click', async () => {
+  const result = await send({ type: 'openDefaultApps' });
+  if (!result.ok) $('default-state').textContent = 'مقدرتش أفتح الإعدادات. افتح Settings › Apps › Default apps بإيدك.';
+});
+// Coming back from Settings: check again.
+addEventListener('focus', refreshDefault);
+setInterval(refreshDefault, 5000);
+
 fill((await refresh()).settings);
+await refreshDefault();
+if (location.hash === '#setup') $('default-section').scrollIntoView();
 await refreshLibrary();
 setInterval(refresh, 15000);

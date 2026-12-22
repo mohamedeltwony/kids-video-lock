@@ -111,6 +111,11 @@ for (const size of SIZES) {
   await p.waitPage('adult.html');
   await sleep(500);
   await p.shot(join(SHOTS, `adult-${width}.png`));
+  // The default-player section as it shows on Windows before the parent confirms it.
+  await p.call({ type: 'test:defaults', result: { state: 'none', missing: ['.mp4', '.mkv', '.webm', '.mov', '.m4v'], main: false, choices: {} } });
+  await p.waitFor("!document.getElementById('default-section').hidden", 8000);
+  await sleep(300);
+  await p.shot(join(SHOTS, `adult-default-${width}.png`));
   await p.kill();
 }
 

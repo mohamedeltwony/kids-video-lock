@@ -38,6 +38,12 @@ input { width: 100%; min-height: 40px; padding: 4px 8px; border: 2px solid #1021
 li .ghost { margin: 0; min-height: 36px; font-size: 14px }
 button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid #1746D1; outline-offset: 2px }
 .message.error, #total.over { color: #B3261E }
+.callout { padding: 14px 16px 16px; border: 3px solid #1746D1; border-radius: 14px; background: #F2F5FD }
+.callout.done { border-color: #E8ECF5; background: #fff }
+.callout ol { margin: 8px 0 0; padding-inline-start: 22px }
+.callout li { display: list-item; padding: 2px 0; border: 0; font-size: 15px }
+#default-state { font-weight: 800 }
+.exts { display: inline-block; font-weight: 800; white-space: pre; unicode-bidi: isolate }
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-block-start: 10px }
 .thumb { position: relative; display: grid; gap: 4px; padding: 6px; border: 3px solid #E8ECF5; border-radius: 14px; background: #fff; cursor: pointer; text-align: start; font: inherit; color: inherit }
 .thumb video { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 9px; background: #10214B; pointer-events: none }
