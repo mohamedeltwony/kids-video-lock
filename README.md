@@ -7,7 +7,7 @@ nap, sleep) show a child who cannot read or tell time that the videos come back 
 password that opens the player at any time.
 
 It is the desktop companion of [YouTube Lock for Little Kids](https://github.com/mohamedeltwony/youtube-lock-for-kids)
-and shares its drawings and rules. The extension keeps fixed session times; this player uses a daily allowance, and
+and shares its painted waiting page (three pictures that take turns, one a day) and rules. The extension keeps fixed session times; this player uses a daily allowance, and
 the two count separately. The interface is in Egyptian Arabic and runs right to left.
 
 | Used up for today | Time to watch | At night |
@@ -42,8 +42,8 @@ the two count separately. The interface is in Egyptian Arabic and runs right to 
 The default of 30 minutes a day sits under the
 [World Health Organization](https://www.who.int/news/item/24-04-2019-to-grow-up-healthy-children-need-to-sit-less-and-play-more)
 guidance for children under five: no more than 1 hour of screen time, and less is better. These are general
-guidelines, not medical advice. Motion is slow on purpose: nothing flashes, the waiting page makes no sound, motion
-stops after a minute, and `prefers-reduced-motion` is respected.
+guidelines, not medical advice. Motion is slow on purpose: nothing flashes and the waiting page makes no sound. The
+sand keeps running so a child who comes back can see how far it has moved, and `prefers-reduced-motion` is respected.
 
 ## What it does not stop
 

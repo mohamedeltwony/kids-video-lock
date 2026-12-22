@@ -1,7 +1,11 @@
-const { hourglass, truckCab, wheel, smallTruck, icons } = globalThis.Draw;
+// The extension's lock page (youtube-lock extension/lock.js at the commit in src/shared/SOURCE.json), with the player's
+// edits marked PLAYER. The picture code it uses is shared unchanged.
+import { between, comingBack, parked } from '../shared/journey.js';
+import { SCENES } from '../shared/scenes.js';
 
 const POLL_MS = 5000;
-const MOTION_MS = 60000;
+const CATCH_UP = { least: 3500, speed: 160 }; // ms, and px a second on average: slow enough for a small child to follow.
+const SEEN = 'last-seen';
 
 const COPY = {
   wait: { title: 'العربية جاية في الطريق', line: 'لما الرمل ينزل كله، نتفرج سوا.' },
@@ -11,64 +15,93 @@ const COPY = {
   night: { title: 'العربية نايمة', line: 'بكرة لما نصحى، نكمل الطريق.' },
   none: { title: 'العربية راكنة', line: 'مفيش مواعيد دلوقتي.' },
 };
+const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.500" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const PLAY = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M21 13 51 32 21 51Z" fill="currentColor" stroke="currentColor" stroke-width="8" stroke-linejoin="round"/></svg>';
 
 const app = document.getElementById('app');
-const send = message => window.kidsLock.send(message);
+const send = message => window.kidsLock.send(message); // PLAYER
+const forcedScene = new URLSearchParams(location.search).get('scene'); // For tests; the real page has no query.
 let lastKey = '';
 let view = null;
+let sand = null;
+let scene = null;
+let layout = () => {};
 
-function rig(cls, viewBox, g, { state, progress }) {
-  const asleep = state === 'night';
-  const frame = asleep ? '#FFFFFF' : '#10214B';
-  const label = 'عربية كبيرة شايلة ساعة رملية';
-  const load = state === 'session' ? `
-    <foreignObject x="${g.bx}" y="${226 - g.bw}" width="${g.bw}" height="${g.bw}">
-      <button class="go" ${cls === 'desk' ? 'id="go"' : ''} type="button">${icons.play}شغّل</button>
-    </foreignObject>` : `
-    <foreignObject x="${g.x}" y="${g.y}" width="${g.w}" height="${g.w * 1.5}">${hourglass({ p: progress, frame, id: `sand-${cls}`, still: asleep })}</foreignObject>
-    <path d="M${g.x + g.w * .06} ${g.y + g.w * 1.42}L${g.x - 22} 258M${g.x + g.w * .94} ${g.y + g.w * 1.42}L${g.x + g.w + 22} 258" stroke="#FF8A00" stroke-width="10" stroke-linecap="round"/>`;
-  const truck = `
-    <rect x="350" y="240" width="630" height="40" rx="12" fill="#1746D1"/>
-    <rect x="350" y="276" width="630" height="18" rx="9" fill="#10214B"/>
-    <g transform="translate(16 0) scale(1.8)">${truckCab({ asleep })}</g>
-    ${wheel(207, 318, 62)}${wheel(690, 324, 56)}${wheel(830, 324, 56)}`;
-  const naming = state === 'session' ? '' : `role="img" aria-label="${label}"`;
-  return `<svg class="${cls}" viewBox="${viewBox}" preserveAspectRatio="xMidYMax meet" ${naming}>
-    ${asleep ? `<g class="halo">${truck}</g>` : ''}
-    ${truck}
-    ${load}
-  </svg>`;
+// ---- Progress. Between two polls the page follows the clock itself, so the sand never moves in steps.
+
+let clock = { p: 0, at: 0, end: null };
+let catchUp = null;
+
+function progressNow() {
+  if (!clock.end || clock.p >= 1) return clock.p;
+  const total = (clock.end - clock.at) / (1 - clock.p);
+  return Math.min(1, 1 - (clock.end - Date.now()) / total);
 }
 
-function strip({ state, progress, stops }) {
-  const marks = stops.map(s => `<b style="--at:${s.at * 100}%">${icons[s.icon]}</b>`).join('');
-  const truck = state === 'session' ? '' : smallTruck({ asleep: state === 'night' });
-  return `<div class="strip"><div class="track" style="--p:${progress * 100}%"><i></i>${marks}<b class="goal">${icons.flag}</b>${truck}</div></div>`;
+function placesNow() {
+  const sand = progressNow();
+  const { state, stops } = view.status;
+  return { sand, truck: parked(sand, state === 'night', stops) };
 }
 
-const nightSky = `<i class="moon"></i>${[[46, 7], [52, 17, 'wide'], [60, 9], [82, 19, 'wide'], [88, 7, 'wide'], [94, 15, 'wide']]
-  .map(([x, y, cls = '']) => `<i class="star ${cls}" style="right:${x}%;top:${y}%"></i>`).join('')}`;
+function readSeen() {
+  try {
+    const seen = JSON.parse(localStorage.getItem(SEEN));
+    return seen?.end === view.status.nextStart && Number.isFinite(seen.sand) && Number.isFinite(seen.truck) ? seen : null;
+  } catch {
+    return null;
+  }
+}
+function saveSeen() {
+  if (document.hidden || catchUp || !view) return;
+  try {
+    localStorage.setItem(SEEN, JSON.stringify({ end: view.status.nextStart, ...placesNow() }));
+  } catch { /* A convenience only: without it the page simply opens at the real time. */ }
+}
 
-function render(data) {
-  view = data;
-  const { state, sleepAhead } = data.status;
-  // A finished wait restarts the sand, and a full hourglass waits for the session itself.
-  const progress = state === 'finished' ? 0 : data.status.progress;
+// When he comes back, the sand and the truck move from where he left them to the real time, so he sees what passed.
+function startCatchUp() {
+  const real = placesNow();
+  const from = comingBack(readSeen(), real);
+  catchUp = from && { from, start: performance.now() + 600, ms: Math.max(CATCH_UP.least, scene.way(from.truck, real.truck) / CATCH_UP.speed * 1000) };
+}
+function shownPlaces(now) {
+  const real = placesNow();
+  if (!catchUp) return real;
+  const u = Math.min(1, Math.max(0, (now - catchUp.start) / catchUp.ms));
+  if (u === 1) { catchUp = null; saveSeen(); return real; }
+  return between(catchUp.from, real, u);
+}
+
+// ---- The page
+
+function render(data, name) {
+  const { state, sleepAhead, stops } = data.status;
+  const night = state === 'night';
   const copy = COPY[state === 'wait' && sleepAhead ? 'overnight' : state];
-  document.documentElement.dataset.state = state;
+  Object.assign(document.documentElement.dataset, { state, scene: name });
   document.title = copy.title;
-  const scene = { state, progress, stops: data.status.stops };
+  sand?.stop();
   app.innerHTML = `
-    <button class="adult" id="open-adult" type="button">${icons.lock}<span>للكبار</span></button>
-    ${state === 'night' ? nightSky : ''}
+    <div class="scene" role="img" aria-label="عربية ماشية في الطريق وساعة رملية"></div>
     <div class="copy"><h1>${copy.title}</h1><p>${copy.line}</p></div>
-    <div class="rig">
-      ${rig('desk', '0 -150 1000 530', { x: 490, y: -146, w: 270, bx: 480, bw: 290 }, scene)}
-      ${rig('phone', '0 -370 810 750', { x: 392, y: -354, w: 412, bx: 410, bw: 370 }, scene)}
-    </div>
-    ${strip(scene)}`;
+    ${state === 'session' ? `<button class="go" id="go" type="button">${PLAY}شغّل</button>` : ''}
+    <button class="adult" id="open-adult" type="button">${LOCK}<span>للكبار</span></button>`;
+  const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  scene = SCENES[name](app.querySelector('.scene'), { night, stops, motion });
+  let places = placesNow();
+  sand = new Sand(app.querySelector('canvas'), scene.glass, { ...scene.sand, still: state === 'none', onMove: (p, info) => scene.move(places.truck, info, p) });
+  const ui = {
+    copy: app.querySelector('.copy'),
+    go: document.getElementById('go'),
+    type(size) { app.style.setProperty('--title', `${size}px`); },
+  };
+  layout = () => { scene.layout(innerWidth, innerHeight, ui); sand.resize(); };
+  scene.layout(innerWidth, innerHeight, ui);
+  startCatchUp();
+  sand.start(now => { places = shownPlaces(now); return places.sand; });
   document.getElementById('open-adult').addEventListener('click', openAdult);
-  app.querySelectorAll('.go').forEach(go => go.addEventListener('click', () => send({ type: 'go' })));
+  ui.go?.addEventListener('click', () => send({ type: 'go' })); // PLAYER: the player opens the videos
 }
 
 async function refresh() {
@@ -76,21 +109,23 @@ async function refresh() {
   try {
     data = await send({ type: 'status' });
   } catch {
-    return;
+    return; // The sand keeps following the clock until the next poll answers.
   }
-  // Sand moves in small steps; no need to redraw the page for every poll.
-  const key = `${data.status.state}|${Math.round(data.status.progress * 200)}|${data.status.sleepAhead}`;
+  view = data;
+  const { status } = data;
+  const moving = ['wait', 'night', 'finished'].includes(status.state);
+  clock = { p: status.progress, at: Date.now(), end: moving ? status.nextStart : null };
+  const name = SCENES[forcedScene] ? forcedScene : sceneOfDay(Date.now(), data.settings?.wake);
+  const key = JSON.stringify([name, status.state, status.sleepAhead, status.stops]);
   if (key !== lastKey) {
     lastKey = key;
-    render(data);
-  } else {
-    view = data;
+    render(data, name);
   }
+  saveSeen();
 }
 
-// ---- Motion rests after a minute, so the page does not become another screen to stare at.
-document.body.classList.add('rest-pending');
-setTimeout(() => document.body.classList.add('resting'), MOTION_MS);
+addEventListener('resize', () => layout());
+document.addEventListener('visibilitychange', () => { if (!document.hidden && view) { startCatchUp(); refresh(); } });
 
 // ---- Adult box
 
@@ -150,7 +185,7 @@ form.addEventListener('submit', async event => {
   }
   const minutes = fields.minutes.value ? Number(fields.minutes.value) : null;
   const result = await send({ type: 'unlock', password, minutes });
-  if (result.ok) return; // The player opens the next page itself.
+  if (result.ok) return; // PLAYER: the player opens the next page itself.
   fields.password.value = '';
   fields.error.textContent = result.retryIn ? waitMessage(result.retryIn) : 'كلمة السر مش صح.';
 });
@@ -159,7 +194,7 @@ document.getElementById('adult-cancel').addEventListener('click', () => dialog.c
 
 await refresh();
 setInterval(refresh, POLL_MS);
-if (!view?.hasPassword || location.hash === '#adult') {
+if (!view?.hasPassword || location.hash === '#adult') { // PLAYER: #adult opens the box from the picker
   openAdult();
-  history.replaceState(null, '', location.pathname);
+  history.replaceState(null, '', location.pathname + location.search);
 }

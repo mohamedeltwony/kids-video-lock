@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>قفل الفيديو</title>
-<link rel="stylesheet" href="../shared/lock.css">
-<link rel="stylesheet" href="lock-rest.css">
+<!-- PLAYER: relative links resolve in the shared folder, where the extension's unchanged files and art/ live. -->
+<base href="../shared/">
+<link rel="stylesheet" href="lock.css">
 </head>
 <body>
 <main id="app"></main>
@@ -36,7 +37,8 @@
   </form>
 </dialog>
 
-<script src="../shared/draw.js"></script>
-<script type="module" src="lock.js"></script>
+<script src="glass.js"></script>
+<script src="sand.js"></script>
+<script type="module" src="../renderer/lock.js"></script>
 </body>
 </html>

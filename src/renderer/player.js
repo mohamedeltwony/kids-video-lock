@@ -1,12 +1,10 @@
-// Full-screen video with two big buttons and the corner hourglass from the YouTube lock (overlay.js).
-// The hourglass grows 5 minutes and 1 minute before the end, so the stop is not a surprise.
-const { hourglass, icons } = globalThis.Draw;
+// Full-screen video with two big buttons and the painted corner hourglass from the YouTube lock (overlay.js), showing
+// today's minutes left. It grows 5 minutes and 1 minute before the end, so the stop is not a surprise.
+import { ICONS, glassOfDay, paintedGlass } from './painted.js';
 const send = message => window.kidsLock.send(message);
 const POLL_MS = 5000;
 const HIDE_MS = 4000;
 const SIZES = { calm: 92, soon: 136, last: 190 };
-const PAUSE = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="14" y="10" width="13" height="44" rx="5" fill="currentColor"/><rect x="37" y="10" width="13" height="44" rx="5" fill="currentColor"/></svg>';
-const GRID = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="6" width="23" height="23" rx="6" fill="currentColor"/><rect x="35" y="6" width="23" height="23" rx="6" fill="currentColor"/><rect x="6" y="35" width="23" height="23" rx="6" fill="currentColor"/><rect x="35" y="35" width="23" height="23" rx="6" fill="currentColor"/></svg>';
 
 const video = document.getElementById('video');
 const toggle = document.getElementById('toggle');
@@ -16,10 +14,11 @@ const corner = document.getElementById('corner');
 const id = new URLSearchParams(location.search).get('v') ?? '';
 const LOAD_MS = 12000;
 
-back.innerHTML = GRID;
+back.innerHTML = ICONS.grid;
 
 function drawToggle() {
-  toggle.innerHTML = video.paused ? icons.play : PAUSE;
+  toggle.innerHTML = video.paused ? ICONS.play : ICONS.pause;
+  toggle.classList.toggle('paused', video.paused);
   toggle.setAttribute('aria-label', video.paused ? 'شغّل' : 'وقّف');
 }
 
@@ -68,8 +67,10 @@ async function updateCorner() {
   }
   corner.hidden = false;
   corner.style.width = `${status.minutesLeft <= 1 ? SIZES.last : status.minutesLeft <= 5 ? SIZES.soon : SIZES.calm}px`;
-  corner.innerHTML = hourglass({ p: status.sessionProgress, id: 'corner-sand', still: true });
+  glass ??= paintedGlass(corner, glassOfDay(data.settings?.wake));
+  glass.set(status.sessionProgress);
 }
+let glass = null;
 
 drawToggle();
 video.src = `kids-video://v/${id}`;

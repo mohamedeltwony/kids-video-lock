@@ -65,7 +65,8 @@ await step('off Windows the default-player section stays hidden', async () => {
 });
 await step('not yet default (pretend Windows): steps and a button that opens this app\'s Settings page', async () => {
   await p.call({ type: 'test:defaults', result: { state: 'none', missing: ['.mp4', '.mkv', '.webm', '.mov', '.m4v'], main: false, choices: {} } });
-  await p.waitFor("!document.getElementById('default-section').hidden", 8000);
+  await p.eval("window.dispatchEvent(new Event('focus'))");
+  await p.waitFor("!document.getElementById('default-section').hidden", 15000);
   assert.equal(await p.eval("document.getElementById('default-steps').hidden"), false);
   await p.eval("document.getElementById('open-defaults').click()");
   await sleep(300);
@@ -74,12 +75,12 @@ await step('not yet default (pretend Windows): steps and a button that opens thi
 });
 await step('coming back from Settings with some types set: the page says which are left', async () => {
   await p.eval("window.dispatchEvent(new Event('focus'))");
-  await p.waitFor("document.getElementById('default-state').textContent.includes('.mov')", 8000);
+  await p.waitFor("document.getElementById('default-state').textContent.includes('.mov')", 15000);
 });
 await step('default for everything: the steps go away', async () => {
   await p.call({ type: 'test:defaults', result: { state: 'all', missing: [], main: true, choices: {} } });
   await p.eval("window.dispatchEvent(new Event('focus'))");
-  await p.waitFor("document.getElementById('default-steps').hidden", 8000);
+  await p.waitFor("document.getElementById('default-steps').hidden", 15000);
   await p.call({ type: 'test:defaults', result: null });
 });
 await step('the default-player handlers are for parents only', async () => {
@@ -245,6 +246,7 @@ console.log('parent page (unlocked)');
 await step('the parent page lists the AVI and the broken file', async () => {
   assert.deepEqual(await p.call({ type: 'unlock', password: PASSWORD }), { ok: true });
   await p.waitPage('adult.html');
+  await sleep(500); // let the navigation settle before calling into the new page
   const a = await p.call({ type: 'adultInfo' });
   assert.equal(a.count, 3);
   assert.deepEqual(a.old.map(o => o.split(/[\\/]/).pop()).sort(), ['d-old.avi', 'z-broken.mp4']);

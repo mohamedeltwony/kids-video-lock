@@ -14,17 +14,20 @@
   unicode-range: U+0000-00FF, U+2000-206F;
 }
 
-:root { --ground: #FFC800; --ink: #10214B; --cobalt: #1746D1; --sand: #FF8A00 }
+/* Picker and player, restyled 2026-12-22 to sit beside the painted lock pages (youtube-lock DESIGN.md, 2026-12-22):
+   soft painted sky and a cream road instead of flat yellow and ink; cream frames with a warm rim, like the lock page's
+   play button; painted truck and hourglass from the shared art. The layout (stops on a winding road) is unchanged. */
+:root { --text: #17305C; --cream: #FFF6E3; --rim: #E3C48F; --wood: #8A5A2C; --shade: #17305c33 }
 * { box-sizing: border-box }
 html, body { margin: 0; height: 100% }
-body { background: var(--ground); color: var(--ink); font-family: "Baloo Bhaijaan 2", "Segoe UI", system-ui, sans-serif; overflow: hidden }
+body { background: linear-gradient(180deg, #D6ECF3 0%, #EEF0DC 55%, #E6DDBB 100%) fixed; color: var(--text); font-family: "Baloo Bhaijaan 2", "Segoe UI", system-ui, sans-serif; overflow: hidden }
 button { font: inherit; color: inherit }
-button:focus-visible { outline: 4px solid var(--cobalt); outline-offset: 3px }
+button:focus-visible { outline: 4px solid var(--text); outline-offset: 4px }
 
-.adult { position: absolute; inset-block-start: 12px; inset-inline-end: 16px; z-index: 3; display: inline-flex; gap: 6px; align-items: center; border: 0; background: #ffffffb0; color: var(--ink); font: 500 15px/1 "Baloo Bhaijaan 2", sans-serif; padding: 9px 13px; border-radius: 999px; min-height: 40px; cursor: pointer }
+.adult { position: absolute; inset-block-start: 16px; inset-inline-end: 16px; z-index: 5; display: inline-flex; gap: 7px; align-items: center; border: 0; background: #ffffffc4; color: var(--text); font: 500 15px/1 "Baloo Bhaijaan 2", sans-serif; padding: 8px 14px; border-radius: 999px; min-height: 40px; cursor: pointer }
 .adult svg { width: 16px; height: 16px }
 
-/* ---- Picker: direction C, stops on the road */
+/* ---- Picker: stops on the road */
 .map { position: relative; height: 100vh; overflow-y: auto; overflow-x: hidden; scrollbar-width: none }
 .map::-webkit-scrollbar { display: none }
 .copy { position: absolute; top: clamp(36px, 4.5vh, 52px); right: clamp(28px, 5vw, 88px); z-index: 2 }
@@ -33,34 +36,36 @@ button:focus-visible { outline: 4px solid var(--cobalt); outline-offset: 3px }
 .road { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none }
 .stops { position: relative }
 .stop { position: absolute; width: var(--sw); translate: -50% 0; display: grid; justify-items: center }
-.sign { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; padding: 0; overflow: hidden; border: 9px solid var(--ink); border-radius: 26px; background: var(--ink); box-shadow: 0 8px 0 var(--ink); cursor: pointer }
-.sign video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
-.sign:hover { translate: 0 -3px; box-shadow: 0 11px 0 var(--ink) }
-.sign:active { translate: 0 5px; box-shadow: 0 3px 0 var(--ink) }
-.post { width: 22px; height: var(--post); background: var(--ink); border-radius: 0 0 6px 6px }
-.start { position: absolute; width: 150px; translate: -50% 0; pointer-events: none }
-.start svg { display: block; width: 100% }
-.hg { position: fixed; left: 22px; top: 66px; z-index: 3; width: 92px; padding: 10px 6px 8px; border-radius: 22px; background: #fff; box-shadow: 0 6px 0 var(--ink); pointer-events: none }
-.hg svg { display: block; width: 100%; height: auto }
+.sign { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; padding: 0; overflow: hidden; border: 10px solid var(--cream); border-radius: 26px; background: var(--cream); box-shadow: 0 8px 0 var(--rim), 0 20px 30px var(--shade); cursor: pointer }
+.sign video { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 16px; pointer-events: none }
+.sign:hover { translate: 0 -3px; box-shadow: 0 11px 0 var(--rim), 0 24px 34px var(--shade) }
+.sign:active { translate: 0 5px; box-shadow: 0 3px 0 var(--rim), 0 10px 18px var(--shade) }
+.post { width: 18px; height: var(--post); background: var(--wood); border-radius: 0 0 6px 6px }
+.start { position: absolute; translate: -50% 0; pointer-events: none }
+.backdrop { position: fixed; inset: 0; z-index: -1; background: center / cover no-repeat; opacity: .5; filter: saturate(.85) }
+.backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #ffffffb8 0%, #ffffff40 45%, #ffffff66 100%) }
+.start img { display: block; width: 100%; height: auto; filter: drop-shadow(0 10px 10px #17305c33) }
+.hg { position: fixed; left: 22px; top: 70px; z-index: 3; width: 96px; padding: 10px 12px; border-radius: 22px; background: var(--cream); box-shadow: 0 5px 0 var(--rim), 0 12px 22px #17305c40; pointer-events: none }
 .empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; height: 100vh; text-align: center }
-.empty svg { width: min(50vw, 380px); height: auto }
+.empty img { width: min(42vw, 340px); height: auto }
 .empty p { margin: 12px 0 0; font-size: 22px; font-weight: 500 }
 
 /* ---- Player */
 .player { position: fixed; inset: 0; background: #000 }
 .player video { width: 100%; height: 100%; object-fit: contain; background: #000 }
-/* Buttons are small road signs on posts, as in the picker. */
+/* Buttons are small cream signs on wooden posts, as in the picker. */
 .controls { position: absolute; inset-block-end: 0; inset-inline-start: 30px; display: flex; gap: 22px; align-items: flex-end }
 .controls.hidden { opacity: 0; pointer-events: none }
 .sign-button { display: grid; justify-items: center }
-.sign-button::after { content: ""; width: 16px; height: 34px; background: var(--ink) }
+.sign-button::after { content: ""; width: 16px; height: 34px; background: var(--wood) }
 /* Pause is the bigger sign, so a child pressing at random pauses rather than leaves the video. */
 #toggle { width: 136px; height: 106px }
-.round { display: grid; place-items: center; width: 104px; height: 80px; padding: 0; border: 8px solid var(--ink); border-radius: 22px; background: var(--ground); color: var(--ink); cursor: pointer }
+.round { display: grid; place-items: center; width: 104px; height: 80px; padding: 0; border: 0; border-radius: 22px; background: var(--cream); color: var(--text); box-shadow: 0 6px 0 var(--rim), 0 14px 24px #0006; cursor: pointer }
 .round svg { width: 44%; height: auto }
-.round:active { translate: 0 4px }
-.corner { position: absolute; left: 16px; bottom: 16px; width: 92px; padding: 10px 6px 8px; border-radius: 22px; background: #FFC800; box-shadow: 0 6px 0 var(--ink); pointer-events: none }
-.corner .hourglass { display: block; width: 100%; height: auto }
+.round:active { translate: 0 4px; box-shadow: 0 2px 0 var(--rim) }
+/* Paused: the play sign is the coral play button of the painted pages. */
+#toggle.paused { background: radial-gradient(circle at 34% 26%, #FF8F6E 0, #DE4A2A 46%, #C53A1A 100%); color: #fff }
+.corner { position: absolute; left: 16px; bottom: 16px; width: 92px; padding: 10px 12px; border-radius: 22px; background: var(--cream); box-shadow: 0 5px 0 var(--rim), 0 12px 22px #0006; pointer-events: none }
 @media (prefers-reduced-motion: no-preference) {
   .corner { transition: width 6s ease }
   .controls { transition: opacity .4s ease }

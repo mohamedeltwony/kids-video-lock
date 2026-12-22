@@ -9,7 +9,6 @@
 export const DEFAULT_ALLOWANCE = { minutes: 30, lunch: '13:00', nap: '15:00', bedtime: '20:00', wake: '07:00' };
 export const OFFICIAL_DAILY_MAX = 60;
 const FINISHED_MS = 10 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const minutesIn = hhmm => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
 
@@ -61,8 +60,11 @@ export function getAllowanceStatus(s, { usedMs = 0, doneAt = null } = {}, now = 
 
   if (isNight(s, now)) {
     const lastBed = lastBedtime(s, now);
-    // If the allowance ran out earlier the same evening, the road starts from that moment, as it did on the wait page.
-    const start = doneAt && doneAt < lastBed && doneAt > lastBed - DAY_MS ? doneAt : lastBed;
+    // The night road is the rest of the day's road: from when the allowance ran out that day (as the waiting page
+    // showed it) or else from that morning's wake time, to tomorrow's wake. Bedtime is then a stop on it, where the
+    // truck sleeps while the sand runs on (journey.js parked()).
+    const morning = at(new Date(lastBed), s.wake);
+    const start = doneAt && doneAt < lastBed && doneAt >= morning ? doneAt : morning;
     return { ...base, state: 'night', overnight: true, progress: clamp((now - start) / (wake - start)),
       stops: stopsBetween(s, start, wake), nextChange: wake };
   }

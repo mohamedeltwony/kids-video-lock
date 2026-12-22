@@ -14,6 +14,9 @@ const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // Test hooks (a movable clock, a fixed window size) exist only in an unpackaged run that asks for them.
 const TEST = !app.isPackaged && process.env.KIDS_LOCK_TEST === '1';
 if (TEST && process.env.KIDS_LOCK_DATA) app.setPath('userData', resolve(process.env.KIDS_LOCK_DATA));
+// Tests run silent and out of sight: no sound, no window on screen, no Dock icon, never focused. Screenshots come
+// from the page itself (DevTools), so nothing needs to be visible.
+if (TEST) app.commandLine.appendSwitch('mute-audio');
 
 const PAGES = {
   lock: 'renderer/lock.html',
@@ -23,10 +26,12 @@ const PAGES = {
 };
 const MIME = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2',
-  '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.mp4': 'video/mp4',
 };
+// The lock page sets <base href> to the shared folder, so the extension's unchanged scenes.js finds art/ there.
+// media-src 'self' is for the painted pictures' short background loops; the child's videos come from kids-video:.
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-  + "font-src 'self'; media-src kids-video:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+  + "font-src 'self'; media-src 'self' kids-video:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'";
 const LIBRARY_TTL = 30000;
 // After the first password, the parent stays in for this long to finish setup (folders, default player).
 const SETUP_MS = 15 * 60000;
@@ -35,7 +40,7 @@ const SAFETY_TICK = 60000;
 const FLUSH_MS = 15000;
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'kids-app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: 'kids-app', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
   { scheme: 'kids-video', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
 ]);
 
@@ -120,7 +125,8 @@ function show(page, hash = '') {
   if (!win || win.isDestroyed()) return;
   if (view === 'player' && page !== 'player') stopPlayback();
   view = page;
-  const extra = !hash ? '' : page === 'player' ? `?v=${encodeURIComponent(hash)}` : `#${hash}`;
+  let extra = !hash ? '' : page === 'player' ? `?v=${encodeURIComponent(hash)}` : `#${hash}`;
+  if (TEST && testScene && (page === 'lock' || page === 'picker')) extra = `?scene=${encodeURIComponent(testScene)}${extra}`;
   win.loadURL(`kids-app://ui/${PAGES[page]}${extra}`);
 }
 
@@ -219,7 +225,9 @@ const failed = { ok: false };
 
 const handlers = {
   async status() {
-    const { data, settings, status, usedMs } = await getAccess();
+    const { data, settings, status: real, usedMs } = await getAccess();
+    // Test mode moves the main process's clock; the page animates on its own clock, so hand it times on that clock.
+    const status = TEST && clockOffset ? shiftTimes(real, -clockOffset) : real;
     return {
       status,
       settings,
@@ -459,6 +467,17 @@ const handlers = {
 const PARENT_ONLY = new Set(['adultInfo', 'setFavourite', 'showAll', 'addFolder', 'removeFolder', 'retryBroken', 'browse', 'quit',
   'defaultStatus', 'openDefaultApps']);
 
+function shiftTimes(status, ms) {
+  const out = { ...status };
+  for (const key of ['nextStart', 'nextChange', 'sessionStart', 'sessionEnd']) {
+    if (Number.isFinite(out[key])) out[key] += ms;
+  }
+  return out;
+}
+
+// Test mode only: which of the three pictures the lock page shows (it otherwise changes once a day).
+let testScene = null;
+
 // Test mode only: a pretend Windows answer, and the Settings links that would have been opened.
 let testDefaults = null;
 const testOpened = [];
@@ -478,7 +497,8 @@ const testHandlers = {
   },
   async 'test:info'() {
     const { usedMs } = await getAccess();
-    return { view, parent, pending, playing: Boolean(playing), usedMs };
+    return { view, parent, pending, playing: Boolean(playing), usedMs,
+      visible: win.isVisible(), focused: win.isFocused(), muted: win.webContents.isAudioMuted() };
   },
   async 'test:open'({ path }) {
     await openFile(path);
@@ -497,6 +517,10 @@ const testHandlers = {
   async 'test:usage'({ ms, doneAt = null }) {
     await store.write({ watched: { day: today(), ms, doneAt } });
     await sync();
+    return { ok: true };
+  },
+  async 'test:scene'({ name }) {
+    testScene = name;
     return { ok: true };
   },
   async 'test:defaults'({ result }) {
@@ -534,6 +558,8 @@ async function servePage(request) {
   if (url.host !== 'ui') return new Response(null, { status: 404 });
   const file = resolve(SRC, decodeURIComponent(url.pathname).replace(/^\/+/, ''));
   if (!file.startsWith(SRC + sep) || !MIME[extname(file)]) return new Response(null, { status: 404 });
+  // The pictures' background loops are video: serve them with byte ranges, as Chromium asks for them.
+  if (extname(file) === '.mp4') return videoResponse(file, request.headers.get('range'));
   try {
     const body = await readFile(file);
     return new Response(body, {
@@ -562,12 +588,17 @@ function createWindow() {
     height: TEST ? height : undefined,
     useContentSize: TEST,
     fullscreen: !TEST,
+    show: !TEST,
+    focusable: !TEST,
+    skipTaskbar: TEST,
     frame: TEST,
     autoHideMenuBar: true,
     backgroundColor: '#FFC800',
     title: 'Kids Video Lock',
     webPreferences: {
       preload: resolve(SRC, 'main/preload.cjs'),
+      // A hidden test window must still draw, run its timers and play its video.
+      backgroundThrottling: !TEST,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -587,6 +618,7 @@ function createWindow() {
   win.on('query-session-end', () => { allowClose = true; });
   win.on('session-end', () => { allowClose = true; });
 
+  if (TEST) win.webContents.setAudioMuted(true);
   const contents = win.webContents;
   contents.on('will-navigate', event => event.preventDefault());
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -613,6 +645,7 @@ if (!TEST && !app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit());
 
   app.whenReady().then(async () => {
+    if (TEST) app.dock?.hide();
     Menu.setApplicationMenu(null);
     store = createStore(app.getPath('userData'));
     protocol.handle('kids-app', servePage);

@@ -1,8 +1,16 @@
 <!doctype html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;width:512px;height:512px;background:transparent}
-.tile{width:512px;height:512px;border-radius:112px;background:#FFC800;display:grid;place-items:center}
-.tile svg{width:300px;height:auto}
-</style></head><body><div class="tile" id="t"></div>
-<script src="../src/shared/draw.js"></script>
-<script>document.getElementById('t').innerHTML = Draw.hourglass({ p: .45, id: 'icon', still: true });</script>
-</body></html>
+.tile{width:512px;height:512px;border-radius:112px;background:radial-gradient(circle at 40% 30%,#FFFBF0 0,#FFF1D2 60%,#F5DDAE 100%);display:grid;place-items:center}
+.g{position:relative;height:430px;aspect-ratio:var(--r)}
+.g>*{position:absolute;inset:0;width:100%;height:100%}
+</style></head><body><div class="tile"><div class="g" id="g"></div></div>
+<!-- Renders build/icon.png from the shared painted glass (youtube-lock art). Shot with headless Chrome. -->
+<script src="../src/shared/glass.js"></script>
+<script src="../src/shared/sand.js"></script>
+<script>
+const g = GLASS.c_glass, box = document.getElementById('g');
+box.style.setProperty('--r', `${g.w}/${g.h}`);
+box.innerHTML = '<img src="../src/shared/art/c_glass.webp"><canvas></canvas><img src="../src/shared/art/c_glass_shine.webp">';
+const sand = new Sand(box.querySelector('canvas'), g, { still: true });
+Promise.all([...box.querySelectorAll('img')].map(i => i.decode())).then(() => sand.start(() => .45));
+</script></body></html>

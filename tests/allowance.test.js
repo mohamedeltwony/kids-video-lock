@@ -48,6 +48,17 @@ test('used up with no recorded moment (for example a damaged usage file) waits, 
   assert.equal(status(Infinity, t(12)).state, 'wait');
 });
 
+test('a night without a run-out starts its road at that morning, with bedtime as a stop', () => {
+  const s = status(0, t(21, 0));
+  assert.equal(s.state, 'night');
+  const sleep = s.stops.find(x => x.icon === 'sleep');
+  assert.ok(sleep, 'bedtime is a stop');
+  // 07:00 → 20:00 of 07:00 → 07:00 next day = 13/24.
+  assert.ok(Math.abs(sleep.at - 13 / 24) < 1e-9, String(sleep.at));
+  assert.ok(s.progress > sleep.at, 'the sand is past bedtime; the truck parks there');
+  assert.deepEqual(s.stops.map(x => x.icon), ['lunch', 'nap', 'sleep']);
+});
+
 test('the night road starts where the evening wait ended, and the sand only moves forward', () => {
   const doneAt = t(17, 0);
   const before = status(30 * MIN, t(19, 59), doneAt);

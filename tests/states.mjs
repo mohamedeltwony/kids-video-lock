@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Screenshots every child-facing screen at common Windows sizes, and checks the lock page rules:
-// no digits anywhere, motion rests after 60 seconds, nothing outside the window.
+// no digits anywhere, the sand keeps running, every picture loads, nothing outside the window.
 // Run: node scripts/make-test-media.mjs && node tests/states.mjs [shots-dir]   (default tests/out/shots)
 import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -26,8 +26,12 @@ const LOCK_STATES = {
   wait: [at(12, 0), 30, at(10, 0)],
   evening: [at(18, 30), 30, at(18, 0)],
   night: [at(21, 0), 30, at(18, 0)],
+  'night-unused': [at(21, 0), 0, null],
   morning: [at(6, 30), 0, null],
 };
+// The lock page shows one of three painted pictures a day; every state is shot in each.
+const SCENES = ['toys', 'book', 'glass'];
+const picturesLoaded = "[...document.querySelectorAll('.scene img')].length > 0 && [...document.querySelectorAll('.scene img')].every(i => i.complete && i.naturalWidth > 0)";
 
 let failures = 0;
 const fail = message => { failures++; console.log(`  FAIL ${message}`); };
@@ -50,17 +54,22 @@ async function checkPage(p, label) {
 for (const size of SIZES) {
   const width = size.split('x')[0];
   const p = await new Player({ data: await seeded(), size }).start();
-  for (const [name, [iso, used, doneAt]] of Object.entries(LOCK_STATES)) {
-    await p.call({ type: 'test:setNow', iso });
-    await p.call({ type: 'test:usage', ms: used * MIN, doneAt: doneAt && Date.parse(doneAt) });
-    await p.call({ type: 'lockNow' }); // shows the lock page even when minutes are left (the "open" state)
-    await p.waitPage('lock.html');
-    await p.reloaded();
-    await p.waitPage('lock.html');
-    await sleep(600);
-    await checkPage(p, `lock ${name} ${width}`);
-    await p.shot(join(SHOTS, `lock-${name}-${width}.png`));
+  for (const scene of width === '1093' ? ['toys'] : SCENES) {
+    await p.call({ type: 'test:scene', name: scene });
+    for (const [name, [iso, used, doneAt]] of Object.entries(LOCK_STATES)) {
+      await p.call({ type: 'test:setNow', iso });
+      await p.call({ type: 'test:usage', ms: used * MIN, doneAt: doneAt && Date.parse(doneAt) });
+      await p.call({ type: 'lockNow' }); // shows the lock page even when minutes are left (the "open" state)
+      await p.waitPage('lock.html');
+      await p.reloaded();
+      await p.waitPage('lock.html');
+      await p.waitFor(picturesLoaded, 15000);
+      await sleep(1500);
+      await checkPage(p, `lock ${scene} ${name} ${width}`);
+      await p.shot(join(SHOTS, `lock-${scene}-${name}-${width}.png`));
+    }
   }
+  await p.call({ type: 'test:scene', name: null });
 
   // The adult box over the lock page (adults only, digits allowed).
   await p.eval("document.getElementById('open-adult').click()");
@@ -92,6 +101,18 @@ for (const size of SIZES) {
     await p.waitFor("[...document.querySelectorAll('.sign video')].slice(0, 6).every(v => v.readyState >= 2)", 20000);
     await checkPage(p, `picker ${count} ${width}`);
     await p.shot(join(SHOTS, `picker-${count}-${width}.png`));
+    if (count === 6) {
+      for (const scene of SCENES) {
+        await p.call({ type: 'test:scene', name: scene });
+        await p.call({ type: 'browse' }).catch(() => {});
+        await p.call({ type: 'go' });
+        await p.waitPage('picker.html');
+        await p.waitFor("document.querySelectorAll('.sign').length === 6 && document.querySelector('.start img')?.complete", 15000);
+        await sleep(800);
+        await p.shot(join(SHOTS, `picker-${scene}-6-${width}.png`));
+      }
+      await p.call({ type: 'test:scene', name: null });
+    }
   }
   await p.call({ type: 'test:folders', list: [MEDIA] });
 
@@ -102,6 +123,12 @@ for (const size of SIZES) {
   await sleep(500);
   await checkPage(p, `player ${width}`);
   await p.shot(join(SHOTS, `player-calm-${width}.png`));
+  await p.eval("document.getElementById('toggle').click()");
+  await p.waitFor("document.querySelector('video').paused");
+  await sleep(400);
+  await p.shot(join(SHOTS, `player-paused-${width}.png`));
+  await p.eval("document.getElementById('toggle').click()");
+  await p.waitFor("!document.querySelector('video').paused");
   await p.call({ type: 'test:shift', ms: 29.5 * MIN - (await p.call({ type: 'test:info' })).usedMs });
   await p.waitFor("getComputedStyle(document.getElementById('corner')).width === '190px'", 15000);
   await sleep(6500); // let the 6 s growth finish
@@ -119,26 +146,26 @@ for (const size of SIZES) {
   await p.kill();
 }
 
-// Motion rests after a minute (checked once, at the first size).
-console.log('checking that motion rests after 60 s');
+// The sand never stops (youtube-lock DESIGN.md, 2026-12-22, superseding "motion stops after a minute"), and the
+// picture is the painted one: checked once, at the first size, on the waiting page.
+console.log('checking that the sand keeps running on the painted page');
 {
   const p = await new Player({ data: await seeded() }).start();
-  // The waiting page (allowance used up at 10:00), where the sand and the small truck move.
   await p.call({ type: 'test:setNow', iso: at(12, 0) });
   await p.call({ type: 'test:usage', ms: 30 * MIN, doneAt: Date.parse(at(10, 0)) });
   await p.waitPage('lock.html');
   await p.reloaded();
-  const before = await p.eval("document.body.className");
+  await p.waitFor("document.querySelector('.scene img') && [...document.querySelectorAll('.scene img')].every(i => i.complete && i.naturalWidth > 0)", 15000);
+  const frame = "document.querySelector('.scene canvas').toDataURL()";
+  await sleep(1500);
+  const a = await p.eval(frame);
   await sleep(61000);
-  const after = await p.eval("document.body.className");
-  const running = await p.eval("document.getAnimations().filter(a => a.playState === 'running').length");
-  try {
-    assert.match(before, /rest-pending/);
-    assert.match(after, /resting/);
-    assert.equal(running, 0);
-  } catch (e) {
-    fail(`motion: before=${before} after=${after} running=${running}`);
-  }
+  const b = await p.eval(frame);
+  await sleep(1000);
+  const c = await p.eval(frame);
+  const broken = await p.eval("[...document.images].filter(i => !i.naturalWidth).map(i => i.src)");
+  if (a === b || b === c) fail('the sand stopped moving');
+  if (broken.length) fail(`pictures did not load: ${broken.join(' ')}`);
   await p.kill();
 }
 

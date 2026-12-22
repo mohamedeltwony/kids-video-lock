@@ -71,3 +71,25 @@ Dated record of choices made while building. Each says what was chosen, what was
 - **The uninstaller resets a type's old-style default only if it still points at this player.**
 - **The child's lock page is not touched**: it is being redrawn in the extension, and the default-player prompt lives on
   the parent page.
+
+### The painted waiting page (2026-12-22)
+
+- **The extension's redrawn page is shared unchanged** (`youtube-lock` commit `2f5cd7f`): `glass.js`, `sand.js`,
+  `scenes.js`, `journey.js`, `lock.css`, `art/` and the fonts, checked by `scripts/check-shared.mjs`. `draw.js` is gone.
+  The player's `lock.js` and `lock.html` are the extension's with the player's edits marked `PLAYER`; `lock.html` sets
+  `<base href="../shared/">` so the shared `scenes.js` finds `art/` without being edited (CSP `base-uri 'self'`).
+- **The sand never stops** (Mohamed's new rule in the extension's DESIGN.md), so the player's "motion rests after 60 s"
+  override (`lock-rest.css`) and its test were removed; the screenshot test now checks the sand is still moving after a minute.
+- **Meanings in the player:** the sand runs from the moment today's minutes ran out to tomorrow's wake time ("finished",
+  then "after we sleep and wake up"). At night the road is the rest of that day: from the run-out, or from that
+  morning's wake time if the minutes were never used up, to tomorrow's wake. Bedtime is then a stop on it, so the truck
+  sleeps at its moon while the sand runs on, as in the extension. Before, the night road started at bedtime and had no
+  sleep stop. This is the simplest picture that stays true: the sand always counts down to the next time he can watch.
+- **Corner hourglass and picker glass:** the extension's painted glass (book days `b_glass`, otherwise `c_glass`, as
+  its own corner does), drawn by the shared `Sand` from today's minutes used. `src/renderer/painted.js`.
+- **Picker restyled only as far as needed:** soft painted sky instead of flat yellow, a cream road instead of ink and
+  orange, cream frames with a warm rim (like the lock page's play button) instead of ink frames, the day's painted toy
+  truck. Layout, copy and the stops-on-a-road idea are unchanged.
+- **App icon** remade from the painted glass (`build/icon.html`).
+- **Tests run hidden and silent** (Mohamed asked, 2026-12-22): in test mode the window is never shown or focused, has no
+  Dock icon, and the app is muted; the test clips are plain soft colours with no audio. Screenshots come from the page.

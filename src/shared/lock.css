@@ -13,45 +13,60 @@
   unicode-range: U+0000-00FF, U+2000-206F;
 }
 
-:root { --ground: #FFC800; --text: #10214B; --strip: #10214B; --sand: #FF8A00; --cobalt: #1746D1; --ink: #10214B }
-:root[data-state="night"] { --ground: #10214B; --text: #FFFFFF; --strip: #0A1533 }
-
 * { box-sizing: border-box }
 html, body { margin: 0; height: 100% }
-body { background: var(--ground); color: var(--text); font-family: "Baloo Bhaijaan 2", "Geeza Pro", system-ui, sans-serif; overflow-x: hidden }
+body { background: #CFE6DA; color: #17305C; font-family: "Baloo Bhaijaan 2", "Geeza Pro", system-ui, sans-serif; overflow: hidden }
+:root[data-scene="book"] body { color: #234048 }
+:root[data-state="night"] body { background: #10214B; color: #FFF8E7 }
 
-main { position: relative; height: 100svh; min-height: 560px; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr) auto }
-.copy { padding: clamp(44px, 5vh, 56px) clamp(20px, 6vw, 88px) 0 }
-h1 { margin: 0; font-size: clamp(40px, 5.4vw, 80px); line-height: 1.05; font-weight: 800; letter-spacing: 0 }
-.copy p { margin: 6px 0 0; font-size: clamp(19px, 1.8vw, 27px); line-height: 1.6; font-weight: 500 }
+main { position: relative; height: 100svh; overflow: hidden }
+.scene, .plate, .live, .fill { position: absolute; inset: 0; width: 100%; height: 100% }
+.plate, .plate + .live { object-fit: cover; object-position: 50% 100% }
+.live { mask-size: 100% 100%; mask-repeat: no-repeat }
+.plate + .live { mask-size: cover; mask-position: 50% 100% }
 
-.rig { position: relative; min-height: 0 }
-.rig > svg { position: absolute; inset: 0; width: 100%; height: 100% }
-.rig .phone { display: none }
-.rig .hourglass { display: block; width: 100%; height: auto }
-.rig foreignObject { overflow: visible }
+.copy { position: absolute; z-index: 5 }
+h1 { margin: 0; text-wrap: balance; font-size: var(--title); line-height: 1.12; font-weight: 800; letter-spacing: 0 }
+.copy p { margin: calc(var(--title) * .13) 0 0; font-size: max(18px, calc(var(--title) * .36)); line-height: 1.6; font-weight: 500 }
 
-.strip { position: relative; background: var(--strip); padding: 34px clamp(56px, 6vw, 88px) 72px }
-.track { position: relative; height: 14px; border-radius: 7px; background: #ffffff66 }
-.track i { position: absolute; inset-block: 0; inset-inline-start: 0; width: var(--p); border-radius: 7px; background: var(--sand) }
-.track b { position: absolute; top: 36px; right: var(--at); width: 54px; height: 54px; padding: 6px; border-radius: 50%; background: #fff; transform: translate(50%, -50%) }
-.track b svg { display: block; width: 100%; height: 100% }
-.track b.goal { --at: 100% }
-.track .mini-truck { position: absolute; top: -47px; right: var(--p); width: 104px; transform: translateX(50%) }
+/* A soft patch of the picture's own colour keeps the words readable over painted trees and clouds. */
+:root[data-scene="book"] .copy::before, :root[data-state="night"] .copy::before { content: ""; position: absolute; z-index: -1; inset: -44px -110px; background: radial-gradient(closest-side, #EEF0DCE6 40%, transparent) }
+:root[data-state="night"] .copy::before { background: radial-gradient(closest-side, #132A46E6 40%, transparent) }
 
-.go { display: grid; place-items: center; align-content: center; width: 100%; aspect-ratio: 1; padding: 0; border: 14px solid var(--ink); border-radius: 50%; background: #fff; color: var(--cobalt); font: 800 58px/1.2 "Baloo Bhaijaan 2", sans-serif; box-shadow: 0 10px 0 var(--ink); cursor: pointer }
-.go svg { width: 46%; height: auto }
-.go:active { translate: 0 6px; box-shadow: 0 4px 0 var(--ink) }
-.halo * { fill: #fff; stroke: #fff; stroke-width: 12px; stroke-linejoin: round }
-.halo > g[transform] * { stroke-width: 6.7px }
+.glass { position: absolute }
+:root[data-state="night"] .glass { filter: brightness(.86) }
+.rig .glass { inset: 0 }
+.glass > img:not(.car), .glass > canvas { position: absolute; inset: 0; width: 100%; height: 100% }
+.glass.standing { z-index: 4; filter: drop-shadow(0 14px 12px #23404833) }
+.glass.table { z-index: 3 }
+.glass.table::after { content: ""; position: absolute; z-index: -1; inset: auto -12% -1.5% -4%; height: 7%; background: radial-gradient(closest-side, #4a2a1088, transparent) }
 
-.adult { position: absolute; inset-block-start: 12px; inset-inline-end: 16px; z-index: 3; display: inline-flex; gap: 6px; align-items: center; border: 0; background: #ffffffb0; color: #10214B; font: 500 15px/1 "Baloo Bhaijaan 2", sans-serif; padding: 9px 13px; border-radius: 999px; min-height: 40px; cursor: pointer }
+.rig { position: absolute; z-index: 3 }
+.rig::after { content: ""; position: absolute; z-index: -1; inset: auto 3% -1.5% 3%; height: 5%; background: radial-gradient(closest-side, #1a2440aa, transparent) }
+.stop { position: absolute; z-index: 1; transform: translateX(-50%); filter: drop-shadow(0 10px 8px #22402b55) }
+
+.world { position: absolute }
+.truck { position: absolute }
+.turn { transition: transform .7s ease-in-out }
+.tree { transition: opacity 1.2s ease }
+.truck img { display: block; width: 100%; transform-origin: 50% 100% }
+.truck::after { content: ""; position: absolute; z-index: -1; inset: auto 4% -5% 4%; height: 14%; background: radial-gradient(closest-side, #5a3a1a77, transparent) }
+
+.car { position: absolute }
+.groove { position: absolute; z-index: 2; height: 22px; border-radius: 11px; background: #8A5A2C; box-shadow: inset 0 5px 7px #4b2a0c99, 0 2px 0 #ffe9c4aa }
+.groove i { position: absolute; top: 4px; bottom: 4px; right: 4px; border-radius: 9px; background: linear-gradient(#FFD68A, #EBA137) }
+.groove img { position: absolute; bottom: 7px; transform: translateX(50%); filter: drop-shadow(0 7px 5px #4a2a1055) }
+
+.go { position: absolute; z-index: 6; display: grid; place-items: center; align-content: center; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; color: #fff; font: 800 clamp(24px, 2.9vw, 42px)/1.1 "Baloo Bhaijaan 2", sans-serif; cursor: pointer;
+  background: radial-gradient(circle at 34% 26%, #FF8F6E 0, #DE4A2A 46%, #C53A1A 100%); box-shadow: inset 0 -12px 22px #8a220866, inset 0 8px 14px #ffffff55, 0 0 0 12px #FFF6E3, 0 14px 0 12px #E3C48F, 0 34px 44px 6px #17305c40 }
+.go svg { width: 44%; height: auto }
+.go:active { translate: 0 6px }
+
+.adult { position: absolute; z-index: 9; top: 16px; left: 16px; display: inline-flex; gap: 7px; align-items: center; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 999px; background: #ffffffc4; color: #17305C; font: 500 15px/1 "Baloo Bhaijaan 2", sans-serif; cursor: pointer }
 .adult svg { width: 16px; height: 16px }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px }
-:root[data-state="night"] .adult:focus-visible { outline-color: #fff }
-
-.moon { position: absolute; inset-block-start: 8%; inset-inline-end: 24%; width: clamp(70px, 9vw, 130px); aspect-ratio: 1; border-radius: 50%; background: #FFE36E }
-.star { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #fff; opacity: .85 }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #17305C; outline-offset: 3px }
+.go:focus-visible { outline-offset: 16px }
+:root[data-state="night"] main button:focus-visible { outline-color: #fff }
 
 dialog { width: min(92vw, 420px); border: 0; border-radius: 22px; padding: 26px; color: #10214B; font-family: inherit; box-shadow: 0 22px 60px #10214b66 }
 dialog::backdrop { background: #10214b99 }
@@ -67,30 +82,11 @@ dialog input, dialog select { width: 100%; min-height: 46px; padding: 6px 12px; 
 .solid { flex: 1; border: 0; background: #1746D1; color: #fff }
 .quiet { border: 0; background: none; color: #10214B; font-weight: 500 }
 
-.stream { animation: fall 3s linear infinite }
-:root:not([data-state="night"]) .rest-pending .mini-truck { animation: bob 4s ease-in-out infinite }
-:root:not([data-state="night"]) .resting .mini-truck { animation-play-state: paused }
-.rest-pending .go { animation: breathe 3.6s ease-in-out infinite }
-.resting .stream, .resting .mini-truck, .resting .go { animation-play-state: paused }
-@keyframes fall { to { stroke-dashoffset: -46 } }
-@keyframes bob { 50% { translate: 0 -3px } }
-@keyframes breathe { 50% { scale: 1.03 } }
+.wobble { animation: wobble 2.8s ease-in-out infinite }
+.bump { animation: bump 2.6s ease-in-out infinite }
+@keyframes wobble { 50% { transform: translateY(-3px) rotate(.25deg) } }
+@keyframes bump { 50% { transform: translateY(-1.5%) rotate(.5deg) } }
 @media (prefers-reduced-motion: reduce) {
-  .stream, :root:not([data-state="night"]) .rest-pending .mini-truck, .rest-pending .go { animation: none }
-}
-
-@media (max-width: 760px), (orientation: portrait) {
-  main { grid-template-rows: minmax(0, 1fr) auto auto }
-  .copy { text-align: center; padding-block: 58px 8px; align-self: center }
-  .rig { height: min(100vw * .9375, 100svh - 260px) }
-  .rig .desk { display: none }
-  .rig .phone { display: block }
-  .strip { padding: 34px 44px 62px }
-  .track b { width: 46px; height: 46px; padding: 5px; top: 31px }
-  .track .mini-truck { width: 80px; top: -37px }
-  .moon { inset-inline-end: auto; inset-inline-start: 20px; inset-block-start: 14px; width: 62px }
-  .star.wide { display: none }
-}
-@media (min-width: 600px) and (max-width: 760px), (min-width: 600px) and (orientation: portrait) {
-  .star { display: none }
+  .wobble, .bump { animation: none }
+  .turn, .tree { transition: none }
 }
